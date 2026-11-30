@@ -7,7 +7,11 @@ import MarketComparisonCard from './MarketComparisonCard';
 const Chatbot = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState([
+<<<<<<< HEAD
         { sender: 'bot', text: 'Xin chào! Mình là tư vấn viên AI của ProjectSkateBoard. Bạn có thể hỏi mẫu giày, cách phối đồ, hoặc nhờ mình so sánh giá shop với Shopee, Lazada, và Tiktok Shop.' }
+=======
+        { sender: 'bot', text: 'Xin chào! Mình là tư vấn viên AI của ProjectSkateBoard. Bạn có thể hỏi mẫu giày, cách phối đồ, hoặc nhờ mình so sánh giá shop với Shopee, Lazada, Tiki.' }
+>>>>>>> origin/feature/ai-fashion-platform
     ]);
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
