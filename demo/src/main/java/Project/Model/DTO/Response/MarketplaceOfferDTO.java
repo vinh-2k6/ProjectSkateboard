@@ -29,7 +29,10 @@ public class MarketplaceOfferDTO {
 
     private Integer soldCount;
 
-    private String shopName;
+    private String description;
+
+    /** true nếu AI xác nhận sản phẩm trên sàn cùng mẫu/đặc điểm, false nếu không cùng, null nếu chưa đối chiếu */
+    private Boolean matched;
 
     private String listingTitle;
 

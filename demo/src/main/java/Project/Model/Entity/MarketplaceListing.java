@@ -49,7 +49,8 @@ public class MarketplaceListing {
 
     private Integer soldCount;
 
-    private String shopName;
+    @Column(columnDefinition = "TEXT")
+    private String description;
 
     @Column(length = 1000)
     private String productUrl;

@@ -100,7 +100,7 @@ public class ProductController {
         return ApiResponse.success(
                 marketComparisonService.compare(
                         id,
-                        "So sánh giá với Shopee, Lazada, Tiki"
+                        "So sánh giá với Shopee, Lazada, TikTok Shop"
                 )
         );
     }

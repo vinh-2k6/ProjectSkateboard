@@ -63,6 +63,16 @@ const MarketComparisonCard = ({ comparison }) => {
                                     {offer.platformLabel || offer.platform}
                                 </span>
                                 <span className="text-[10px] text-gray-500 truncate">{sourceLabel(offer)}</span>
+                                {offer.matched === true && !offer.ours && (
+                                    <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                                        Khớp đặc điểm
+                                    </span>
+                                )}
+                                {offer.matched === false && (
+                                    <span className="text-[9px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-full">
+                                        Khác phiên bản
+                                    </span>
+                                )}
                             </div>
                             <div className="mt-1 flex items-baseline justify-between gap-2">
                                 <span className={`font-bold ${offer.ours ? 'text-black' : 'text-gray-900'}`}>
@@ -74,10 +84,9 @@ const MarketComparisonCard = ({ comparison }) => {
                                     </span>
                                 )}
                             </div>
-                            {(offer.shopName || offer.rating || offer.soldCount) && (
+                            {(offer.rating || offer.soldCount) && (
                                 <p className="mt-1 text-[10px] text-gray-500 truncate">
                                     {[
-                                        offer.shopName,
                                         offer.rating ? `${offer.rating} sao` : null,
                                         offer.soldCount ? `${offer.soldCount.toLocaleString('vi-VN')} đã bán` : null,
                                     ].filter(Boolean).join(' · ')}

@@ -145,7 +145,7 @@ const Chatbot = () => {
                                 <span className="inline-block w-2 h-2 bg-indigo-500 rounded-full animate-bounce"></span>
                                 <span>
                                     {pendingType === 'MARKETPLACE_COMPARISON'
-                                        ? 'Đang đối chiếu Shopee, Lazada, Tiki...'
+                                        ? 'Đang đối chiếu Shopee, Lazada, TikTok Shop...'
                                         : pendingType === 'OUTFIT_RECOMMENDATION'
                                             ? 'AI Stylist đang lên set đồ...'
                                             : 'Đang soạn câu trả lời...'}
@@ -173,7 +173,7 @@ const Chatbot = () => {
                                         🎒 Set đồ đi học/dạo phố
                                     </button>
                                     <button
-                                        onClick={() => handleSend(null, "So sánh giá sản phẩm này với Shopee, Lazada, Tiki", { type: 'MARKETPLACE_COMPARISON' })}
+                                        onClick={() => handleSend(null, "So sánh giá sản phẩm này với Shopee, Lazada, TikTok Shop", { type: 'MARKETPLACE_COMPARISON' })}
                                         className="whitespace-nowrap px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-800 font-medium rounded-full hover:bg-amber-100"
                                     >
                                         ⚖️ So sánh sàn
@@ -206,7 +206,7 @@ const Chatbot = () => {
                                         🏀 Giày bóng rổ Nike
                                     </button>
                                     <button
-                                        onClick={() => handleSend(null, "So sánh giá với Shopee, Lazada, Tiki", { type: 'MARKETPLACE_COMPARISON' })}
+                                        onClick={() => handleSend(null, "So sánh giá với Shopee, Lazada, TikTok Shop", { type: 'MARKETPLACE_COMPARISON' })}
                                         className="whitespace-nowrap px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-800 font-medium rounded-full hover:bg-amber-100"
                                     >
                                         ⚖️ So sánh giá sàn

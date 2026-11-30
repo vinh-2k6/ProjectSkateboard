@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 public enum MarketplacePlatform {
     SHOPEE("Shopee", "https://shopee.vn/search?keyword="),
     LAZADA("Lazada", "https://www.lazada.vn/catalog/?q="),
-    TIKI("Tiki", "https://tiki.vn/search?q=");
+    TIKTOK_SHOP("TikTok Shop", "https://shop.tiktok.com/search?q=");
 
     private final String label;
     private final String searchPrefix;

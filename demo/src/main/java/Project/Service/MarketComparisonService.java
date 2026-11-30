@@ -29,7 +29,7 @@ public class MarketComparisonService {
     private static final long CACHE_TTL_MS = 10 * 60 * 1000L;
 
     private static final String DISCLAIMER_CATALOG =
-            "Giá ProjectSkateBoard lấy đúng trong kho của shop. Giá Shopee, Lazada, Tiki lấy từ bản ghi đã lưu, có thể chưa phải giá đang bán. Voucher, phí ship và flash sale làm giá thực tế thay đổi — hãy mở link để kiểm tra.";
+            "Giá ProjectSkateBoard lấy đúng trong kho của shop. Giá Shopee, Lazada, TikTok Shop lấy từ bản ghi đã lưu, có thể chưa phải giá đang bán. Voucher, phí ship và flash sale làm giá thực tế thay đổi — hãy mở link để kiểm tra.";
 
     private static final String DISCLAIMER_ESTIMATE =
             "Giá ProjectSkateBoard lấy đúng trong kho của shop. Các sàn còn lại chưa có bản ghi giá: khoảng giá (nếu có) là ước lượng của AI, không phải giá realtime. Bấm link để xem giá, voucher và shop đang bán.";
@@ -37,7 +37,7 @@ public class MarketComparisonService {
     private static final List<String> NOISE_PHRASES = List.of(
             "so sánh giá", "so sanh gia", "so sánh", "so sanh",
             "đối chiếu", "doi chieu", "giá thị trường", "gia thi truong",
-            "shopee", "lazada", "tiki",
+            "shopee", "lazada", "tiktok", "tik tok", "tiktok shop", "tiki",
             "các sàn", "cac san", "sàn khác", "san khac",
             "giúp mình", "giup minh", "cho mình", "cho minh",
             "sản phẩm này", "san pham nay", "đôi này", "doi nay",
@@ -154,11 +154,12 @@ public class MarketComparisonService {
                 .platform("PROJECT_SKATEBOARD")
                 .platformLabel("ProjectSkateBoard")
                 .price(product.getPrice())
-                .shopName("ProjectSkateBoard")
                 .listingTitle(product.getName())
+                .description(product.getDescription())
                 .url("/products/" + product.getId())
-                .highlights("Giá niêm yết của shop. " + stock)
+                .highlights("Giá niêm yết và đặc điểm sản phẩm của shop. " + stock)
                 .source("STORE")
+                .matched(true)
                 .ours(true)
                 .build());
 
@@ -171,12 +172,12 @@ public class MarketComparisonService {
                         .price(listing.getPrice())
                         .rating(listing.getRating())
                         .soldCount(listing.getSoldCount())
-                        .shopName(listing.getShopName())
                         .listingTitle(listing.getListingTitle() != null ? listing.getListingTitle() : product.getName())
+                        .description(listing.getDescription())
                         .url(listing.getProductUrl() != null && !listing.getProductUrl().isBlank()
                                 ? listing.getProductUrl()
                                 : platform.searchUrl(product.getName()))
-                        .highlights("Giá lấy từ dữ liệu sàn đã lưu trong hệ thống.")
+                        .highlights("Dữ liệu sản phẩm thực tế đã lưu trong hệ thống.")
                         .source("CATALOG")
                         .ours(false)
                         .build());
@@ -186,7 +187,7 @@ public class MarketComparisonService {
                         .platformLabel(platform.getLabel())
                         .listingTitle(product.getName())
                         .url(platform.searchUrl(product.getName()))
-                        .highlights("Chưa có bản ghi giá. Mở sàn để xem giá và voucher hiện tại.")
+                        .highlights("Chưa có bản ghi dữ liệu sàn. Bấm link để tự tìm kiếm trên sàn.")
                         .source("SEARCH")
                         .ours(false)
                         .build());
@@ -213,6 +214,9 @@ public class MarketComparisonService {
             JsonNode node = byName.get(offer.getPlatform());
             if (node == null) {
                 continue;
+            }
+            if (node.has("matched") && !node.get("matched").isNull()) {
+                offer.setMatched(node.get("matched").asBoolean());
             }
             String highlights = node.path("highlights").asText("").trim();
             if (!highlights.isBlank()) {
@@ -266,42 +270,51 @@ public class MarketComparisonService {
                     .append(offer.getPlatform())
                     .append(" | nguồn=").append(offer.getSource())
                     .append(" | giá=").append(offer.getPrice() == null ? "không có" : offer.getPrice())
-                    .append(" | shop=").append(offer.getShopName() == null ? "" : offer.getShopName())
                     .append(" | đánh giá=").append(offer.getRating() == null ? "" : offer.getRating())
-                    .append(" | đã bán=").append(offer.getSoldCount() == null ? "" : offer.getSoldCount())
-                    .append('\n');
+                    .append(" | đã bán=").append(offer.getSoldCount() == null ? "" : offer.getSoldCount());
+            if (offer.getDescription() != null && !offer.getDescription().isBlank()) {
+                rows.append(" | thông số/mô tả trên sàn: ").append(offer.getDescription());
+            }
+            rows.append('\n');
         }
 
         String priceRule = hasCatalog
-                ? "Đã có giá CATALOG. Không được đổi các con số đó và không bịa thêm giá exact cho sàn chưa có."
+                ? "Đã có dữ liệu thật CATALOG từ sàn. Không được bịa số khác."
                 : "Chưa có giá sàn ngoài. Không được đưa một mức giá exact. Nếu đủ tự tin, đưa priceMin và priceMax (VND, số nguyên) trong khoảng hợp lý quanh giá shop; nếu không chắc thì để null.";
 
         return """
-                Bạn là chuyên viên đối chiếu giá của ProjectSkateBoard.
+                Bạn là chuyên gia phân tích và đối chiếu sản phẩm của ProjectSkateBoard.
                 Khách muốn so sánh sản phẩm của shop với Shopee, Lazada, Tiki.
 
-                SẢN PHẨM SHOP (giá này là sự thật, không được sửa):
+                SẢN PHẨM SHOP (thông số & giá chuẩn của shop):
                 - Tên: %s
                 - Thương hiệu: %s
                 - Danh mục: %s
                 - Giá: %s VND
-                - Mô tả: %s
+                - Đặc điểm / Mô tả sản phẩm shop: %s
 
-                BẢNG GIÁ ĐẦU VÀO:
+                DỮ LIỆU ĐỐI CHIẾU TỪ CÁC SÀN:
                 %s
 
                 Câu hỏi khách: "%s"
 
                 %s
 
+                QUY TẮC SO SÁNH:
+                1. SO KHỚP ĐẶC ĐIỂM (Feature Matching):
+                   - Đọc kỹ thông số/mô tả trên sàn (nếu có) để đối chiếu với đặc điểm của shop (công nghệ đệm, chất liệu, đế, phối màu, phiên bản).
+                   - Nếu sản phẩm trên sàn KHÔNG CÙNG PHIÊN BẢN hoặc KHÔNG KHỚP đặc điểm cốt lõi: gán "matched": false, không so sánh giá, và ghi rõ trong "highlights" điểm không khớp (ví dụ: "Khác công nghệ đệm / không đúng phối màu").
+                   - Nếu sản phẩm trên sàn TƯƠNG ĐỒNG đặc điểm: gán "matched": true, tiến hành so sánh giá, ưu/nhược điểm (hàng chính hãng tại shop, chính sách bảo hành, thử size tại shop so với đặt trên sàn).
+                2. Nếu sàn nào nguồn=SEARCH (chưa có dữ liệu thông số/giá): gán "matched": null, nhắc khách mở link để tự xem.
+
                 Trả về DUY NHẤT JSON:
                 {
-                  "summary": "4-6 câu tiếng Việt, xưng mình-bạn. Nói rõ giá shop, shop nên cân nhắc gì khi mở từng sàn (voucher, shop mall, hàng auth, phí ship, đổi trả). Không bịa thông số kỹ thuật.",
-                  "verdict": "một câu ngắn, ví dụ: Giá shop đang cạnh tranh hoặc Nên mở link sàn để chốt giá",
+                  "summary": "4-6 câu tiếng Việt, xưng mình-bạn. Phân tích rõ ràng độ tương đồng về đặc điểm và so sánh giá, chính sách mua sắm.",
+                  "verdict": "một câu ngắn gọn (ví dụ: 'Đặc điểm tương đồng, giá shop cạnh tranh' hoặc 'Sản phẩm sàn khác phiên bản')",
                   "platforms": [
-                    {"platform": "SHOPEE", "priceMin": null, "priceMax": null, "highlights": "một câu"},
-                    {"platform": "LAZADA", "priceMin": null, "priceMax": null, "highlights": "một câu"},
-                    {"platform": "TIKI", "priceMin": null, "priceMax": null, "highlights": "một câu"},
+                    {"platform": "SHOPEE", "matched": true, "priceMin": null, "priceMax": null, "highlights": "một câu nhận xét về độ khớp đặc điểm và giá"},
+                    {"platform": "LAZADA", "matched": true, "priceMin": null, "priceMax": null, "highlights": "một câu nhận xét về độ khớp đặc điểm và giá"},
+                    {"platform": "TIKTOK_SHOP", "matched": true, "priceMin": null, "priceMax": null, "highlights": "một câu nhận xét về độ khớp đặc điểm và giá"}
                   ]
                 }
                 """.formatted(
@@ -347,10 +360,10 @@ public class MarketComparisonService {
         String price = product.getPrice() == null ? "liên hệ" : String.format("%,d đ", product.getPrice());
         if (hasCatalog) {
             return "Mình đối chiếu " + product.getName() + " giá " + price
-                    + " trên ProjectSkateBoard với bản ghi Shopee, Lazada, Tiki đang lưu. Bạn mở từng link để xem voucher và phí ship trước khi chốt.";
+                    + " trên ProjectSkateBoard với bản ghi Shopee, Lazada, TikTok Shop đang lưu. Bạn mở từng link để xem voucher và phí ship trước khi chốt.";
         }
         return "Mình lấy giá " + product.getName() + " trên ProjectSkateBoard là " + price
-                + ". Shopee, Lazada, Tiki chưa có bản ghi giá trong hệ thống, nên mình để link tìm đúng mẫu để bạn xem giá đang bán.";
+                + ". Shopee, Lazada, TikTok Shop chưa có bản ghi giá trong hệ thống, nên mình để link tìm đúng mẫu để bạn xem giá đang bán.";
     }
 
     private String cacheKey(Integer productId, List<MarketplaceListing> listings) {

@@ -2339,7 +2339,7 @@
           "product"
         ],
         "operationId": "getMarketComparison",
-        "summary": "So sánh giá sản phẩm với Shopee, Lazada, Tiki",
+        "summary": "So sánh giá sản phẩm với Shopee, Lazada, TikTok Shop",
         "parameters": [
           {
             "name": "id",
@@ -4874,8 +4874,11 @@
             "type": "integer",
             "format": "int32"
           },
-          "shopName": {
+          "description": {
             "type": "string"
+          },
+          "matched": {
+            "type": "boolean"
           },
           "listingTitle": {
             "type": "string"

@@ -61,7 +61,7 @@ class MarketComparisonServiceTest {
                   "platforms": [
                     {"platform": "SHOPEE", "priceMin": 2400000, "priceMax": 2800000, "highlights": "Nhiều voucher"},
                     {"platform": "LAZADA", "priceMin": 100, "priceMax": 200, "highlights": "Khoảng giá không hợp lệ"},
-                    {"platform": "TIKI", "priceMin": null, "priceMax": null, "highlights": "Xem hàng chính hãng"},
+                    {"platform": "TIKTOK_SHOP", "priceMin": null, "priceMax": null, "highlights": "Xem hàng chính hãng"}
                   ]
                 }
                 """);
@@ -96,7 +96,7 @@ class MarketComparisonServiceTest {
         MarketplaceListing listing = new MarketplaceListing();
         listing.setPlatform(MarketplacePlatform.SHOPEE);
         listing.setPrice(2_100_000);
-        listing.setShopName("Sneaker Mall");
+        listing.setDescription("Giày da thật, đế chống trượt");
         listing.setRating(4.9);
         listing.setSoldCount(120);
         listing.setProductUrl("https://shopee.vn/nike-dunk");
@@ -119,7 +119,7 @@ class MarketComparisonServiceTest {
         assertThat(shopee.getSource()).isEqualTo("CATALOG");
         assertThat(shopee.getPrice()).isEqualTo(2_100_000);
         assertThat(shopee.getPriceMin()).isNull();
-        assertThat(shopee.getShopName()).isEqualTo("Sneaker Mall");
+        assertThat(shopee.getDescription()).isEqualTo("Giày da thật, đế chống trượt");
         assertThat(shopee.getUrl()).isEqualTo("https://shopee.vn/nike-dunk");
         assertThat(shopee.getHighlights()).isEqualTo("Shop Mall, 4.9 sao");
         assertThat(result.getDisclaimer()).contains("bản ghi đã lưu");
@@ -147,7 +147,7 @@ class MarketComparisonServiceTest {
         assertThat(result.isResolved()).isTrue();
         assertThat(result.getProduct().getName()).isEqualTo("Nike Dunk Low");
         assertThat(result.getSummary()).contains("Nike Dunk Low");
-        assertThat(offer(result, "TIKI").getUrl()).contains("tiki.vn");
+        assertThat(offer(result, "TIKTOK_SHOP").getUrl()).contains("tiktok.com");
         assertThat(result.getOffers()).allMatch(offer -> offer.getPrice() == null || offer.isOurs());
     }
 

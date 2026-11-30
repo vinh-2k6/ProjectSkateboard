@@ -298,7 +298,7 @@ class ChatServiceTest {
 
         MarketComparisonResponseDTO comparison = MarketComparisonResponseDTO.builder()
                 .resolved(true)
-                .summary("Giá shop đang cạnh tranh với Shopee và Tiki.")
+                .summary("Giá shop đang cạnh tranh với Shopee và TikTok Shop.")
                 .product(product)
                 .offers(List.of())
                 .build();
