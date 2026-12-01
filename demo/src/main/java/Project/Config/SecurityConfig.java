@@ -32,12 +32,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.util.Base64;
 
+import Project.Exception.CustomAccessDeniedHandler;
+import Project.Exception.CustomAuthenticationEntryPoint;
 import Project.Service.UserService;
 
 
 @Configuration 
 @EnableMethodSecurity 
 public class SecurityConfig {
+
 
     @Value("${project.jwt.base64-secret}")
     private String jwtKey;
@@ -60,7 +63,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, CustomAccessDeniedHandler customAccessDeniedHandler,
+			CustomAuthenticationEntryPoint customAuthenticationEntryPoint) throws Exception {
         http.authorizeHttpRequests(request -> request
                 .requestMatchers(
                         "/api/v1/auth/login",
@@ -77,9 +81,9 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
         );
 
-        http.oauth2ResourceServer(oauth2 -> oauth2
-                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
-        );
+        http.oauth2ResourceServer(oauth2 -> oauth2.authenticationEntryPoint(customAuthenticationEntryPoint)
+				.accessDeniedHandler(customAccessDeniedHandler)
+				.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
 
         http.csrf(c -> c.disable());
         http.cors(cors -> {});
