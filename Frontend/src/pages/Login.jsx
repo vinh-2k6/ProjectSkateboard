@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { login } from "../services/authService";
 import "./AuthPage.css";
 import api from "../services/api";
@@ -192,9 +192,9 @@ const handleGoogleSuccess = async (credentialResponse) => {
               <label className="remember-me">
                 <input type="checkbox" /> Ghi nhớ thiết bị
               </label>
-              <a href="#forgot" className="forgot-link">
+              <Link to="/forgot-password" className="forgot-link">
                 Quên mật khẩu?
-              </a>
+              </Link>
             </div>
 
             <button type="submit" className="submit-btn" disabled={loading}>

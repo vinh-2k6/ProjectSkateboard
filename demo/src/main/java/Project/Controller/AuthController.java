@@ -24,11 +24,14 @@ import Project.Helper.ApiResponse;
 import Project.Model.Entity.RefreshToken;
 import Project.Model.Entity.User;
 import Project.Model.DTO.Response.ExchangeTokenResponse;
+import Project.Model.DTO.Request.ForgotPasswordRequest;
 import Project.Model.DTO.Request.GoogleLoginRequestDTO;
 import Project.Model.DTO.Request.LoginRequestDTO;
+import Project.Model.DTO.Request.ResetPasswordRequest;
 import Project.Model.DTO.Response.LoginResponseDTO;
 import Project.Model.DTO.Response.LoginResponseDTO.UserLogin;
 import Project.Service.GoogleAuthService;
+import Project.Service.PasswordResetService;
 import Project.Service.RefreshTokenService;
 import Project.Service.UserService;
 import jakarta.validation.Valid;
@@ -43,6 +46,7 @@ public class AuthController {
     private final RefreshTokenService refreshTokenService;
 	private final AuthenticationManager authenticationManager;
 	private final GoogleAuthService googleAuthService;
+	private final PasswordResetService passwordResetService;
 
     @Value("${project.jwt.refresh-token-validity-in-seconds}")
 	private int refreshTokenExpiration;
@@ -165,4 +169,31 @@ public class AuthController {
 				.header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
 				.body(result);
 	}
+
+	@PostMapping("/auth/forgot-password")
+    public ResponseEntity<?> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
+
+        passwordResetService.forgotPassword(
+                request.getEmail()
+        );
+
+        return ResponseEntity.ok(
+                "If the email exists, reset instructions have been sent."
+        );
+    }
+
+    @PostMapping("/auth/reset-password")
+    public ResponseEntity<?> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request) {
+
+        passwordResetService.resetPassword(
+                request.getToken(),
+                request.getNewPassword()
+        );
+
+        return ResponseEntity.ok(
+                "Password reset successfully"
+        );
+    }
 }
