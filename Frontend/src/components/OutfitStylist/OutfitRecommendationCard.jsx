@@ -1,10 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 
 const OutfitRecommendationCard = ({ outfit }) => {
-    const [imgLoading, setImgLoading] = useState(true);
-    const [imgError, setImgError] = useState(false);
-
     if (!outfit) return null;
 
     const getCategoryIcon = (category) => {
@@ -13,6 +10,21 @@ const OutfitRecommendationCard = ({ outfit }) => {
         if (cat.includes('quần') || cat.includes('bottom')) return '👖';
         if (cat.includes('phụ kiện') || cat.includes('access')) return '🧢';
         return '✨';
+    };
+
+    const hasCompatibility =
+        outfit.compatibilityFeedback != null ||
+        outfit.compatibilityScore != null ||
+        outfit.detectedOutfitSummary != null;
+
+    const getCompatibilityBadgeClass = () => {
+        if (outfit.isCompatible === false) {
+            return 'bg-rose-500/20 text-rose-300 border-rose-500/40';
+        }
+        if (outfit.compatibilityScore != null && outfit.compatibilityScore >= 8) {
+            return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+        }
+        return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
     };
 
     return (
@@ -41,30 +53,49 @@ const OutfitRecommendationCard = ({ outfit }) => {
                 </div>
             </div>
 
-            {/* Ảnh AI Lookbook vẽ cả người mẫu mặc set đồ */}
-            {outfit.imageUrl && !imgError && (
-                <div className="mb-3 rounded-xl overflow-hidden border border-gray-700/80 bg-gray-950 relative group shadow-inner">
-                    <div className="relative aspect-[3/4] max-h-64 w-full flex items-center justify-center overflow-hidden bg-gray-900">
-                        {imgLoading && (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900 text-gray-400 text-[11px] gap-2 z-10">
-                                <span className="w-5 h-5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin"></span>
-                                <span className="animate-pulse">AI đang vẽ phối đồ Lookbook...</span>
-                            </div>
-                        )}
-                        <img 
-                            src={outfit.imageUrl} 
-                            alt={outfit.outfitName} 
-                            className={`w-full h-full object-cover object-top transition duration-500 group-hover:scale-105 ${imgLoading ? 'opacity-0' : 'opacity-100'}`}
-                            onLoad={() => setImgLoading(false)}
-                            onError={() => {
-                                setImgError(true);
-                                setImgLoading(false);
-                            }}
-                        />
-                        <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded-full text-[10px] text-indigo-300 font-semibold border border-white/10 z-20">
-                            🎨 AI Fashion Lookbook
+            {/* Đánh giá độ hợp giữa ảnh người dùng mặc với đôi giày */}
+            {hasCompatibility && (
+                <div className="mb-3 rounded-xl bg-gray-800/80 border border-indigo-500/30 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+                            📸 Đánh giá phối đồ từ ảnh của bạn
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                            {outfit.compatibilityScore != null && (
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getCompatibilityBadgeClass()}`}>
+                                    {outfit.compatibilityScore}/10 điểm
+                                </span>
+                            )}
+                            {outfit.compatibilityVerdict && (
+                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getCompatibilityBadgeClass()}`}>
+                                    {outfit.isCompatible === false ? '⚠️ ' : '✅ '}
+                                    {outfit.compatibilityVerdict}
+                                </span>
+                            )}
                         </div>
                     </div>
+
+                    {outfit.detectedOutfitSummary && (
+                        <div className="bg-black/30 rounded-lg p-2 border border-gray-700/60">
+                            <span className="text-[10px] text-gray-400 font-semibold block mb-0.5">
+                                👀 Trang phục AI nhận diện:
+                            </span>
+                            <p className="text-[11px] text-gray-200 leading-relaxed">
+                                {outfit.detectedOutfitSummary}
+                            </p>
+                        </div>
+                    )}
+
+                    {outfit.compatibilityFeedback && (
+                        <div>
+                            <span className="text-[10px] text-gray-400 font-semibold block mb-0.5">
+                                💬 Nhận xét khi kết hợp cùng giày:
+                            </span>
+                            <p className="text-[11px] text-gray-100 leading-relaxed">
+                                {outfit.compatibilityFeedback}
+                            </p>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -103,7 +134,7 @@ const OutfitRecommendationCard = ({ outfit }) => {
             {/* Danh sách trang phục gợi ý */}
             <div className="space-y-2 mb-3">
                 <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">
-                    Gợi ý kết hợp:
+                    {hasCompatibility ? 'Gợi ý phối đồ thêm với trang phục khác:' : 'Gợi ý kết hợp:'}
                 </span>
                 {outfit.items && outfit.items.map((item, idx) => (
                     <div key={idx} className="bg-gray-800/50 rounded-xl p-2.5 border border-gray-800/80">

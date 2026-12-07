@@ -5,8 +5,10 @@ import Project.Model.DTO.Request.ProductSearchDTO;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.genai.Client;
+import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.GenerateContentResponse;
+import com.google.genai.types.Part;
 import com.google.genai.types.Schema;
 import com.google.genai.types.Type;
 
@@ -24,6 +26,7 @@ public class GeminiService {
 
     private final ObjectMapper objectMapper;
     private final ContentGenerator contentGenerator;
+    private final MultimodalContentGenerator multimodalContentGenerator;
     private final String modelName;
 
     // Constructor sử dụng khi chạy ứng dụng thật
@@ -42,15 +45,29 @@ public class GeminiService {
                         prompt,
                         config
                 );
+        this.multimodalContentGenerator = (model, content, config) ->
+                client.models.generateContent(
+                        model,
+                        content,
+                        config
+                );
     }
 
     // Constructor sử dụng trong Unit Test
     GeminiService(
             ObjectMapper objectMapper,
             ContentGenerator contentGenerator) {
+        this(objectMapper, contentGenerator, null);
+    }
+
+    GeminiService(
+            ObjectMapper objectMapper,
+            ContentGenerator contentGenerator,
+            MultimodalContentGenerator multimodalContentGenerator) {
 
         this.objectMapper = objectMapper;
         this.contentGenerator = contentGenerator;
+        this.multimodalContentGenerator = multimodalContentGenerator;
         this.modelName = DEFAULT_MODEL;
     }
 
@@ -60,6 +77,16 @@ public class GeminiService {
         GenerateContentResponse generate(
                 String model,
                 String prompt,
+                GenerateContentConfig config
+        );
+    }
+
+    @FunctionalInterface
+    interface MultimodalContentGenerator {
+
+        GenerateContentResponse generate(
+                String model,
+                Content content,
                 GenerateContentConfig config
         );
     }
@@ -80,6 +107,35 @@ public class GeminiService {
             );
         }
 
+        return response.text();
+    }
+
+    public String chatWithImage(String prompt, byte[] imageBytes, String mimeType) {
+        if (imageBytes == null || imageBytes.length == 0) {
+            return chat(prompt);
+        }
+        String resolvedMimeType = (mimeType != null && !mimeType.isBlank()) ? mimeType : "image/jpeg";
+        Content content = Content.fromParts(
+                Part.fromText(prompt),
+                Part.fromBytes(imageBytes, resolvedMimeType)
+        );
+        if (multimodalContentGenerator == null) {
+            return chat(prompt);
+        }
+        GenerateContentResponse response;
+        try {
+            response = multimodalContentGenerator.generate(
+                    this.modelName,
+                    content,
+                    null
+            );
+        } catch (Exception e) {
+            response = multimodalContentGenerator.generate(
+                    FALLBACK_MODEL,
+                    content,
+                    null
+            );
+        }
         return response.text();
     }
 

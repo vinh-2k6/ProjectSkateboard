@@ -1,5 +1,7 @@
 package Project.Model.DTO.Response;
 
+import java.util.List;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -39,6 +41,15 @@ public class MarketplaceOfferDTO {
     private String url;
 
     private String highlights;
+
+    /** Những điểm thông số/đặc điểm khớp với sản phẩm của shop */
+    private List<String> matchedPoints;
+
+    /** Những điểm khác biệt hoặc thiếu so với sản phẩm của shop */
+    private List<String> differences;
+
+    /** Thông tin bổ sung khác về sản phẩm trên sàn (uy tín shop, mô tả thêm, lưu ý mua hàng) */
+    private String extraInfo;
 
     /** STORE, CATALOG, ESTIMATE, SEARCH */
     private String source;

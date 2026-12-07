@@ -70,7 +70,8 @@ class MarketComparisonServiceTest {
 
         assertThat(result.isResolved()).isTrue();
         assertThat(result.getSummary()).contains("2.500.000");
-        assertThat(result.getOffers()).hasSize(5);
+        assertThat(result.getOffers()).hasSize(4);
+        assertThat(result.getComparisonRows()).isNotEmpty();
 
         MarketplaceOfferDTO ours = result.getOffers().get(0);
         assertThat(ours.isOurs()).isTrue();
@@ -164,6 +165,59 @@ class MarketComparisonServiceTest {
         service.compare(1, "So sánh lần nữa");
 
         verify(geminiService, times(1)).chat(anyString());
+    }
+
+    @Test
+    void compare_shouldParseComparisonRowsAndExtraPlatformInfo() {
+        ProductResponseDTO product = sampleProduct();
+        MarketplaceListing shopeeListing = new MarketplaceListing();
+        shopeeListing.setPlatform(MarketplacePlatform.SHOPEE);
+        shopeeListing.setListingTitle("Nike Dunk Low Panda Mall");
+        shopeeListing.setPrice(2_450_000);
+        shopeeListing.setRating(4.9);
+        shopeeListing.setSoldCount(320);
+        shopeeListing.setDescription("Da thật toàn phần, đế cao su bám đường");
+
+        when(productService.fetchProductById(1)).thenReturn(product);
+        when(listingRepository.findByProduct_Id(1)).thenReturn(List.of(shopeeListing));
+        when(geminiService.chat(anyString())).thenReturn("""
+                {
+                  "summary": "Shopee khớp chất liệu da thật với shop.",
+                  "verdict": "Shopee khớp thông số",
+                  "comparisonRows": [
+                    {
+                      "criterion": "Chất liệu thân",
+                      "ourValue": "Da thật",
+                      "platforms": {
+                        "SHOPEE": {"value": "Da thật toàn phần", "status": "MATCH"},
+                        "LAZADA": {"value": "Chưa có dữ liệu", "status": "UNKNOWN"},
+                        "TIKTOK_SHOP": {"value": "Chưa có dữ liệu", "status": "UNKNOWN"}
+                      }
+                    }
+                  ],
+                  "platforms": [
+                    {
+                      "platform": "SHOPEE",
+                      "matched": true,
+                      "highlights": "Khớp chất liệu da thật, giá thấp hơn nhẹ.",
+                      "matchedPoints": ["Khớp chất liệu da thật", "Đúng mẫu Nike Dunk Low"],
+                      "differences": [],
+                      "extraInfo": "Shop Mall đạt 4.9 sao với 320 lượt bán; cần lưu ý phí ship và chính sách đổi size trên sàn."
+                    }
+                  ]
+                }
+                """);
+
+        MarketComparisonResponseDTO result = service.compare(1, "So sánh Shopee");
+
+        assertThat(result.getComparisonRows()).hasSize(1);
+        assertThat(result.getComparisonRows().get(0).getCriterion()).isEqualTo("Chất liệu thân");
+        assertThat(result.getComparisonRows().get(0).getPlatforms().get("SHOPEE").getStatus()).isEqualTo("MATCH");
+
+        MarketplaceOfferDTO shopee = offer(result, "SHOPEE");
+        assertThat(shopee.getMatched()).isTrue();
+        assertThat(shopee.getMatchedPoints()).containsExactly("Khớp chất liệu da thật", "Đúng mẫu Nike Dunk Low");
+        assertThat(shopee.getExtraInfo()).contains("4.9 sao");
     }
 
     private ProductResponseDTO sampleProduct() {

@@ -5,6 +5,7 @@ import Project.Model.DTO.Request.ChatRequestDTO;
 import Project.Model.DTO.Request.ProductSearchDTO;
 import Project.Model.DTO.Response.ChatResponseDTO;
 import Project.Model.DTO.Response.MarketComparisonResponseDTO;
+import Project.Model.DTO.Response.OutfitResponseDTO;
 import Project.Model.DTO.Response.ProductResponseDTO;
 import Project.Model.Enum.MessageType;
 
@@ -319,5 +320,45 @@ class ChatServiceTest {
         assertThat(result.getProducts()).containsExactly(product);
         verify(geminiService, never()).extractProductSearch(any(), any(), any());
         verify(outfitStylistService, never()).generateOutfit(any(), any(), any(), any());
+    }
+
+    @Test
+    void chat_shouldRouteImageUploadToOutfitCompatibilityAnalysis() {
+        ProductResponseDTO shoe = new ProductResponseDTO();
+        shoe.setId(7);
+        shoe.setName("adidas Runfalcon 5");
+
+        OutfitResponseDTO outfit = OutfitResponseDTO.builder()
+                .outfitName("Streetwear Năng Động")
+                .isCompatible(true)
+                .compatibilityScore(9)
+                .compatibilityVerdict("Rất phù hợp")
+                .compatibilityFeedback("Áo thun trắng và quần cargo đen cực kỳ ăn ý với đôi Runfalcon 5.")
+                .shoe(shoe)
+                .items(List.of())
+                .build();
+
+        when(outfitStylistService.generateOutfitWithImage(
+                eq(7),
+                eq("Bộ này hợp giày không?"),
+                isNull(),
+                isNull(),
+                eq("AQID"),
+                eq("image/jpeg")
+        )).thenReturn(outfit);
+
+        ChatRequestDTO request = new ChatRequestDTO();
+        request.setMessage("Bộ này hợp giày không?");
+        request.setProductId(7);
+        request.setImageBase64("AQID");
+        request.setImageMimeType("image/jpeg");
+
+        ChatResponseDTO result = chatService.chat(request);
+
+        assertThat(result.getType()).isEqualTo(MessageType.OUTFIT_RECOMMENDATION);
+        assertThat(result.getMessage()).contains("cực kỳ ăn ý");
+        assertThat(result.getData()).isSameAs(outfit);
+        assertThat(result.getProducts()).containsExactly(shoe);
+        verify(outfitStylistService).generateOutfitWithImage(7, "Bộ này hợp giày không?", null, null, "AQID", "image/jpeg");
     }
 }

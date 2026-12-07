@@ -19,5 +19,11 @@ public class OutfitResponseDTO {
     private ProductResponseDTO shoe;    // Đôi giày được chọn phối cùng
     private List<OutfitItemDTO> items;   // Danh sách món đồ (Áo, Quần, Phụ kiện)
     private String stylingTips;          // Lời khuyên của Stylist chuyên nghiệp
-    private String imageUrl;             // Link ảnh AI Lookbook vẽ cả set đồ người mẫu mặc
+
+    // Kết quả phân tích khi người dùng tải ảnh trang phục lên
+    private Boolean isCompatible;          // Trang phục trong ảnh có hợp với đôi giày không
+    private Integer compatibilityScore;    // Điểm phù hợp (1 - 10)
+    private String compatibilityVerdict;   // Kết luận ngắn ("Rất phù hợp", "Khá hợp", "Chưa hợp lắm")
+    private String detectedOutfitSummary;  // Mô tả ngắn trang phục AI nhìn thấy trong ảnh
+    private String compatibilityFeedback;  // Nhận xét chi tiết mức độ phù hợp với đôi giày
 }

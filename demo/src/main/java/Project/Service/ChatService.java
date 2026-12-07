@@ -33,13 +33,35 @@ public class ChatService {
     public ChatResponseDTO chat(ChatRequestDTO request) {
         String message = request.getMessage() != null ? request.getMessage().trim() : "";
         Integer productId = request.getProductId();
+        boolean hasImage = request.getImageBase64() != null && !request.getImageBase64().isBlank();
 
-        // 1. So sánh giá shop với Shopee, Lazada, Tiki
-        if ("MARKETPLACE_COMPARISON".equalsIgnoreCase(request.getType()) || isMarketComparisonIntent(message)) {
+        // 1. So sánh giá shop với Shopee, Lazada, TikTok Shop
+        if (!hasImage && ("MARKETPLACE_COMPARISON".equalsIgnoreCase(request.getType()) || isMarketComparisonIntent(message))) {
             return compareMarketplaces(productId, message);
         }
 
-        // 2. Nhận diện ý định phối đồ (AI Outfit Stylist)
+        // 2. Nếu người dùng gửi ảnh trang phục -> AI xem ảnh đánh giá độ hợp với đôi giày + gợi ý phối đồ thêm
+        if (hasImage) {
+            OutfitResponseDTO outfit = outfitStylistService.generateOutfitWithImage(
+                    productId,
+                    message,
+                    request.getStyle(),
+                    request.getOccasion(),
+                    request.getImageBase64(),
+                    request.getImageMimeType()
+            );
+            String replyMessage = (outfit.getCompatibilityFeedback() != null && !outfit.getCompatibilityFeedback().isBlank())
+                    ? outfit.getCompatibilityFeedback()
+                    : outfit.getStylingTips();
+            return ChatResponseDTO.builder()
+                    .type(MessageType.OUTFIT_RECOMMENDATION)
+                    .message(replyMessage)
+                    .data(outfit)
+                    .products(outfit.getShoe() != null ? List.of(outfit.getShoe()) : List.of())
+                    .build();
+        }
+
+        // 3. Nhận diện ý định phối đồ thuần text (AI Outfit Stylist)
         if ("OUTFIT_RECOMMENDATION".equalsIgnoreCase(request.getType()) || isOutfitIntent(message)) {
             OutfitResponseDTO outfit = outfitStylistService.generateOutfit(
                     productId,

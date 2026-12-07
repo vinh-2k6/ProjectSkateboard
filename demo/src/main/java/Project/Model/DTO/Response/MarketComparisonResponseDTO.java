@@ -26,4 +26,7 @@ public class MarketComparisonResponseDTO {
     private ProductResponseDTO product;
 
     private List<MarketplaceOfferDTO> offers;
+
+    /** Bảng đối chiếu điểm khớp từng tiêu chí giữa shop và các sàn khác */
+    private List<ComparisonRowDTO> comparisonRows;
 }

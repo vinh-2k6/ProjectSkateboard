@@ -4,15 +4,57 @@ import { sendChatMessage } from '../services/chatService';
 import OutfitRecommendationCard from './OutfitStylist/OutfitRecommendationCard';
 import MarketComparisonCard from './MarketComparisonCard';
 
+const MAX_IMAGE_DIM = 1024;
+
+const compressImageToBase64 = (file) =>
+    new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('File không phải hình ảnh hợp lệ.'));
+            img.onload = () => {
+                let { width, height } = img;
+                if (width > MAX_IMAGE_DIM || height > MAX_IMAGE_DIM) {
+                    const ratio = Math.min(MAX_IMAGE_DIM / width, MAX_IMAGE_DIM / height);
+                    width = Math.round(width * ratio);
+                    height = Math.round(height * ratio);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, width, height);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                const commaIdx = dataUrl.indexOf(',');
+                resolve({
+                    previewUrl: dataUrl,
+                    base64: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl,
+                    mimeType: 'image/jpeg',
+                    name: file.name || 'outfit.jpg',
+                });
+            };
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    });
+
 const Chatbot = () => {
     const [isOpen, setIsOpen] = useState(false);
+    const [isExpanded, setIsExpanded] = useState(false);
     const [messages, setMessages] = useState([
-        { sender: 'bot', text: 'Xin chào! Mình là tư vấn viên AI của ProjectSkateBoard. Bạn có thể hỏi mẫu giày, cách phối đồ, hoặc nhờ mình so sánh giá shop với Shopee, Lazada, và Tiktok Shop.' }
+        {
+            sender: 'bot',
+            text: 'Xin chào! Mình là tư vấn viên AI của ProjectSkateBoard. Bạn có thể hỏi mẫu giày, gửi ảnh trang phục bạn mặc để mình chấm độ hợp & gợi ý phối đồ, hoặc so sánh sản phẩm với Shopee, Lazada, TikTok Shop.',
+        },
     ]);
     const [input, setInput] = useState('');
+    const [selectedImage, setSelectedImage] = useState(null);
+    const [imageError, setImageError] = useState(null);
     const [loading, setLoading] = useState(false);
     const [pendingType, setPendingType] = useState(null);
     const chatEndRef = useRef(null);
+    const fileInputRef = useRef(null);
 
     const location = useLocation();
     // Bắt productId nếu người dùng đang ở trang /products/:id
@@ -24,34 +66,109 @@ const Chatbot = () => {
         chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [messages, loading]);
 
+    const handleFileSelected = async (file) => {
+        if (!file) return;
+        setImageError(null);
+        if (!file.type?.startsWith('image/')) {
+            setImageError('Vui lòng chọn file hình ảnh (JPG, PNG, WEBP).');
+            return;
+        }
+        try {
+            const prepared = await compressImageToBase64(file);
+            setSelectedImage(prepared);
+        } catch (err) {
+            setImageError(err.message || 'Không thể xử lý ảnh này.');
+        }
+    };
+
+    const handleFileInputChange = (e) => {
+        const file = e.target.files?.[0];
+        if (file) {
+            handleFileSelected(file);
+        }
+        e.target.value = '';
+    };
+
+    const handlePaste = (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of items) {
+            if (item.type?.startsWith('image/')) {
+                const file = item.getAsFile();
+                if (file) {
+                    e.preventDefault();
+                    handleFileSelected(file);
+                    break;
+                }
+            }
+        }
+    };
+
     const handleSend = async (e, customText = null, options = {}) => {
         if (e && e.preventDefault) e.preventDefault();
-        const userText = (customText || input).trim();
-        if (!userText || loading) return;
+        if (loading) return;
 
-        if (!customText) setInput('');
-        setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
-        const looksLikeCompare = /so sánh|so sanh|shopee|lazada|tiki/i.test(userText);
-        setPendingType(options.type || (looksLikeCompare ? 'MARKETPLACE_COMPARISON' : null));
+        const imageToSend = customText ? null : selectedImage;
+        const rawText = (customText ?? input).trim();
+        if (!rawText && !imageToSend) return;
+
+        const userText =
+            rawText ||
+            (currentProductId
+                ? 'Xem giúp mình bộ trang phục trong ảnh này kết hợp với đôi giày đang xem có hợp không, rồi gợi ý thêm phối đồ nhé!'
+                : 'Xem giúp mình bộ trang phục trong ảnh này hợp với đôi giày nào và gợi ý thêm phối đồ nhé!');
+
+        if (!customText) {
+            setInput('');
+            setSelectedImage(null);
+            setImageError(null);
+        }
+
+        setMessages((prev) => [
+            ...prev,
+            {
+                sender: 'user',
+                text: userText,
+                imagePreviewUrl: imageToSend?.previewUrl || null,
+            },
+        ]);
+
+        const looksLikeCompare = /so sánh|so sanh|shopee|lazada|tiki|tiktok/i.test(userText);
+        setPendingType(
+            imageToSend
+                ? 'OUTFIT_IMAGE_ANALYSIS'
+                : options.type || (looksLikeCompare ? 'MARKETPLACE_COMPARISON' : null)
+        );
         setLoading(true);
 
         try {
-            const data = await sendChatMessage(userText, currentProductId, options);
-            const replyText = data.reply || data.message || 'Không có phản hồi từ hệ thống.';
+            const requestOptions = { ...options };
+            if (imageToSend) {
+                requestOptions.imageBase64 = imageToSend.base64;
+                requestOptions.imageMimeType = imageToSend.mimeType;
+                requestOptions.type = 'OUTFIT_RECOMMENDATION';
+            }
+            const data = await sendChatMessage(userText, currentProductId, requestOptions);
+            const hasCompatibilityCard =
+                data.type === 'OUTFIT_RECOMMENDATION' && data.data?.compatibilityFeedback;
+            const replyText = hasCompatibilityCard
+                ? 'Mình đã phân tích trang phục trong ảnh của bạn! Xem đánh giá độ hợp với đôi giày và gợi ý phối đồ thêm bên dưới nhé:'
+                : data.reply || data.message || 'Không có phản hồi từ hệ thống.';
+
             setMessages((prev) => [
                 ...prev,
-                { 
-                    sender: 'bot', 
-                    text: replyText, 
+                {
+                    sender: 'bot',
+                    text: replyText,
                     products: data.products,
                     type: data.type,
-                    data: data.data
-                }
+                    data: data.data,
+                },
             ]);
-        } catch (error) {
+        } catch {
             setMessages((prev) => [
                 ...prev,
-                { sender: 'bot', text: 'Rất tiếc, đã có lỗi xảy ra khi kết nối. Vui lòng thử lại sau!' }
+                { sender: 'bot', text: 'Rất tiếc, đã có lỗi xảy ra khi kết nối. Vui lòng thử lại sau!' },
             ]);
         } finally {
             setPendingType(null);
@@ -59,33 +176,50 @@ const Chatbot = () => {
         }
     };
 
+    const windowSizeClass = isExpanded
+        ? 'w-[92vw] sm:w-[44rem] h-[82vh] max-h-[680px]'
+        : 'w-80 sm:w-[30rem] h-[580px]';
+
     return (
         <div className="fixed bottom-6 right-6 z-50">
             {/* Cửa sổ Chat */}
             {isOpen && (
-                <div className="w-80 sm:w-[28rem] h-[560px] bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col mb-4 overflow-hidden animate-in fade-in slide-in-from-bottom-5">
+                <div className={`${windowSizeClass} bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col mb-4 overflow-hidden animate-in fade-in slide-in-from-bottom-5 transition-all duration-200`}>
                     {/* Header */}
                     <div className="bg-black text-white p-4 flex justify-between items-center shadow-sm">
                         <div className="flex items-center gap-2">
                             <span className="w-2.5 h-2.5 bg-green-400 rounded-full animate-pulse"></span>
                             <div>
                                 <h3 className="font-bold text-sm tracking-wide">ProjectSkateBoard AI</h3>
-                                <p className="text-[10px] text-gray-300">Tư vấn, phối đồ & so sánh sàn</p>
+                                <p className="text-[10px] text-gray-300">Tư vấn, chấm ảnh phối đồ &amp; so sánh sàn</p>
                             </div>
                         </div>
-                        <button 
-                            onClick={() => setIsOpen(false)}
-                            className="text-gray-400 hover:text-white text-xl font-bold focus:outline-none"
-                        >
-                            ✕
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setIsExpanded((v) => !v)}
+                                title={isExpanded ? 'Thu gọn cửa sổ' : 'Mở rộng cửa sổ để xem bảng dễ hơn'}
+                                className="text-gray-300 hover:text-white text-xs px-2 py-1 rounded border border-gray-700 hover:border-gray-500 focus:outline-none"
+                            >
+                                {isExpanded ? 'Thu gọn' : 'Mở rộng'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setIsOpen(false)}
+                                className="text-gray-400 hover:text-white text-xl font-bold focus:outline-none"
+                            >
+                                ✕
+                            </button>
+                        </div>
                     </div>
 
                     {/* Banner ngữ cảnh nếu đang xem 1 sản phẩm cụ thể */}
                     {currentProductId && (
-                        <div className="bg-amber-50 border-b border-amber-200 px-3 py-2 text-xs text-amber-800 flex items-center justify-between">
+                        <div className="bg-amber-50 border-b border-amber-200 px-3 py-2 text-xs text-amber-800 flex items-center justify-between gap-2">
                             <span>🎯 Đang xem sản phẩm #{currentProductId}</span>
-                            <span className="text-[10px] bg-amber-200 px-1.5 py-0.5 rounded font-medium">Tư vấn · Phối đồ · So sánh sàn</span>
+                            <span className="text-[10px] bg-amber-200 px-1.5 py-0.5 rounded font-medium">
+                                Thử ảnh đồ · Phối đồ · So sánh sàn
+                            </span>
                         </div>
                     )}
 
@@ -94,10 +228,17 @@ const Chatbot = () => {
                         {messages.map((msg, idx) => (
                             <div key={idx} className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}>
                                 <div className={`max-w-[88%] p-3 rounded-2xl ${
-                                    msg.sender === 'user' 
-                                        ? 'bg-black text-white rounded-br-none shadow-sm' 
+                                    msg.sender === 'user'
+                                        ? 'bg-black text-white rounded-br-none shadow-sm'
                                         : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none shadow-sm'
                                 }`}>
+                                    {msg.imagePreviewUrl && (
+                                        <img
+                                            src={msg.imagePreviewUrl}
+                                            alt="Ảnh trang phục người dùng gửi"
+                                            className="mb-2 max-h-48 w-auto rounded-xl border border-white/20 object-cover"
+                                        />
+                                    )}
                                     <p className="whitespace-pre-line leading-relaxed">{msg.text}</p>
                                 </div>
 
@@ -113,20 +254,20 @@ const Chatbot = () => {
                                 )}
 
                                 {/* Render danh sách sản phẩm gợi ý thông thường nếu có */}
-                                {msg.type !== 'OUTFIT_RECOMMENDATION' && msg.products && msg.products.length > 0 && (
+                                {msg.type !== 'OUTFIT_RECOMMENDATION' && msg.type !== 'MARKETPLACE_COMPARISON' && msg.products && msg.products.length > 0 && (
                                     <div className="mt-2 w-full space-y-2">
                                         {msg.products.map((prod, pIdx) => (
-                                            <Link 
+                                            <Link
                                                 to={`/products/${prod.id}`}
-                                                key={pIdx} 
+                                                key={pIdx}
                                                 className="p-2.5 bg-white rounded-xl border border-gray-200 flex items-center gap-3 text-xs shadow-sm hover:border-black transition"
                                             >
                                                 {prod.image && (
-                                                    <img 
-                                                        src={prod.image} 
-                                                        alt={prod.name} 
+                                                    <img
+                                                        src={prod.image}
+                                                        alt={prod.name}
                                                         className="w-10 h-10 object-cover rounded-lg flex-shrink-0"
-                                                        onError={(e) => { e.target.src = "https://images.unsplash.com/photo-1542291026-7eec264c27ff"; }}
+                                                        onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1542291026-7eec264c27ff'; }}
                                                     />
                                                 )}
                                                 <div className="flex-1 min-w-0">
@@ -141,14 +282,16 @@ const Chatbot = () => {
                             </div>
                         ))}
                         {loading && (
-                            <div className="flex items-center gap-2 text-gray-500 text-xs italic bg-white p-2.5 rounded-xl border border-gray-100 max-w-[75%]">
+                            <div className="flex items-center gap-2 text-gray-500 text-xs italic bg-white p-2.5 rounded-xl border border-gray-100 max-w-[82%]">
                                 <span className="inline-block w-2 h-2 bg-indigo-500 rounded-full animate-bounce"></span>
                                 <span>
-                                    {pendingType === 'MARKETPLACE_COMPARISON'
-                                        ? 'Đang đối chiếu Shopee, Lazada, TikTok Shop...'
-                                        : pendingType === 'OUTFIT_RECOMMENDATION'
-                                            ? 'AI Stylist đang lên set đồ...'
-                                            : 'Đang soạn câu trả lời...'}
+                                    {pendingType === 'OUTFIT_IMAGE_ANALYSIS'
+                                        ? 'AI đang xem ảnh trang phục & chấm độ hợp với giày...'
+                                        : pendingType === 'MARKETPLACE_COMPARISON'
+                                            ? 'Đang đối chiếu Shopee, Lazada, TikTok Shop...'
+                                            : pendingType === 'OUTFIT_RECOMMENDATION'
+                                                ? 'AI Stylist đang lên set đồ...'
+                                                : 'Đang soạn câu trả lời...'}
                                 </span>
                             </div>
                         )}
@@ -158,55 +301,56 @@ const Chatbot = () => {
                     {/* Gợi ý câu hỏi nhanh */}
                     {!loading && (
                         <div className="px-3 py-2 bg-gray-100 border-t border-gray-200 flex gap-1.5 overflow-x-auto text-[11px] no-scrollbar">
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="whitespace-nowrap px-2.5 py-1 bg-emerald-50 border border-emerald-200 text-emerald-700 font-medium rounded-full hover:bg-emerald-100"
+                            >
+                                📸 Gửi ảnh đồ đang mặc
+                            </button>
                             {currentProductId ? (
                                 <>
                                     <button
-                                        onClick={() => handleSend(null, "Gợi ý phối đồ phong cách Streetwear với đôi giày này?", { type: 'OUTFIT_RECOMMENDATION' })}
+                                        type="button"
+                                        onClick={() => handleSend(null, 'Gợi ý phối đồ phong cách Streetwear với đôi giày này?', { type: 'OUTFIT_RECOMMENDATION' })}
                                         className="whitespace-nowrap px-2.5 py-1 bg-indigo-50 border border-indigo-200 text-indigo-700 font-medium rounded-full hover:bg-indigo-100"
                                     >
                                         ✨ Phối đồ Streetwear
                                     </button>
                                     <button
-                                        onClick={() => handleSend(null, "Đôi này phối đồ đi học hoặc đi dạo phố thế nào?", { type: 'OUTFIT_RECOMMENDATION' })}
+                                        type="button"
+                                        onClick={() => handleSend(null, 'Đôi này phối đồ đi học hoặc đi dạo phố thế nào?', { type: 'OUTFIT_RECOMMENDATION' })}
                                         className="whitespace-nowrap px-2.5 py-1 bg-white border border-gray-300 rounded-full hover:bg-gray-50 text-gray-700"
                                     >
                                         🎒 Set đồ đi học/dạo phố
                                     </button>
                                     <button
-                                        onClick={() => handleSend(null, "So sánh giá sản phẩm này với Shopee, Lazada, TikTok Shop", { type: 'MARKETPLACE_COMPARISON' })}
+                                        type="button"
+                                        onClick={() => handleSend(null, 'So sánh giá sản phẩm này với Shopee, Lazada, TikTok Shop', { type: 'MARKETPLACE_COMPARISON' })}
                                         className="whitespace-nowrap px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-800 font-medium rounded-full hover:bg-amber-100"
                                     >
                                         ⚖️ So sánh sàn
-                                    </button>
-                                    <button
-                                        onClick={() => handleSend(null, "Sản phẩm này có những ưu điểm nổi bật gì?")}
-                                        className="whitespace-nowrap px-2.5 py-1 bg-white border border-gray-300 rounded-full hover:bg-gray-50 text-gray-700"
-                                    >
-                                        🔍 Ưu điểm nổi bật?
                                     </button>
                                 </>
                             ) : (
                                 <>
                                     <button
-                                        onClick={() => handleSend(null, "Gợi ý cho mình một set đồ phong cách Skater năng động", { type: 'OUTFIT_RECOMMENDATION' })}
+                                        type="button"
+                                        onClick={() => handleSend(null, 'Gợi ý cho mình một set đồ phong cách Skater năng động', { type: 'OUTFIT_RECOMMENDATION' })}
                                         className="whitespace-nowrap px-2.5 py-1 bg-indigo-50 border border-indigo-200 text-indigo-700 font-medium rounded-full hover:bg-indigo-100"
                                     >
                                         ✨ Gợi ý Outfit Skater
                                     </button>
                                     <button
-                                        onClick={() => handleSend(null, "Tìm cho mình giày chạy bộ tốt nhất")}
+                                        type="button"
+                                        onClick={() => handleSend(null, 'Tìm cho mình giày chạy bộ tốt nhất')}
                                         className="whitespace-nowrap px-2.5 py-1 bg-white border border-gray-300 rounded-full hover:bg-gray-50 text-gray-700"
                                     >
                                         👟 Giày chạy bộ
                                     </button>
                                     <button
-                                        onClick={() => handleSend(null, "Tìm giày bóng rổ Nike")}
-                                        className="whitespace-nowrap px-2.5 py-1 bg-white border border-gray-300 rounded-full hover:bg-gray-50 text-gray-700"
-                                    >
-                                        🏀 Giày bóng rổ Nike
-                                    </button>
-                                    <button
-                                        onClick={() => handleSend(null, "So sánh giá với Shopee, Lazada, TikTok Shop", { type: 'MARKETPLACE_COMPARISON' })}
+                                        type="button"
+                                        onClick={() => handleSend(null, 'So sánh giá với Shopee, Lazada, TikTok Shop', { type: 'MARKETPLACE_COMPARISON' })}
                                         className="whitespace-nowrap px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-800 font-medium rounded-full hover:bg-amber-100"
                                     >
                                         ⚖️ So sánh giá sàn
@@ -216,19 +360,72 @@ const Chatbot = () => {
                         </div>
                     )}
 
-                    {/* Input nhập tin nhắn */}
-                    <form onSubmit={handleSend} className="p-3 bg-white border-t border-gray-200 flex gap-2">
+                    {/* Xem trước ảnh đã chọn */}
+                    {(selectedImage || imageError) && (
+                        <div className="px-3 pt-2 pb-1 bg-white border-t border-gray-100 flex items-center gap-2">
+                            {selectedImage && (
+                                <div className="relative inline-flex items-center gap-2 bg-gray-100 border border-gray-200 rounded-xl p-1.5 pr-7">
+                                    <img
+                                        src={selectedImage.previewUrl}
+                                        alt="Ảnh xem trước"
+                                        className="w-11 h-11 rounded-lg object-cover"
+                                    />
+                                    <div className="text-[11px] text-gray-700 max-w-[180px] truncate">
+                                        <span className="font-semibold block truncate">{selectedImage.name}</span>
+                                        <span className="text-[10px] text-emerald-600">Sẵn sàng kiểm tra phối đồ</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedImage(null)}
+                                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-gray-800 text-white text-[10px] flex items-center justify-center hover:bg-black"
+                                        title="Bỏ ảnh"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+                            )}
+                            {imageError && (
+                                <span className="text-[11px] text-rose-600 font-medium">{imageError}</span>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Input nhập tin nhắn + nút tải ảnh */}
+                    <form onSubmit={handleSend} className="p-3 bg-white border-t border-gray-200 flex items-center gap-2">
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handleFileInputChange}
+                            className="hidden"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={loading}
+                            title="Gửi ảnh trang phục đang mặc để AI chấm độ hợp"
+                            className="px-2.5 py-2 border border-gray-300 rounded-xl text-base hover:bg-gray-100 transition disabled:opacity-50"
+                        >
+                            📷
+                        </button>
                         <input
                             type="text"
-                            placeholder={currentProductId ? "Hỏi chi tiết, phối đồ hoặc so sánh sàn..." : "Hỏi tìm giày, phối đồ, so sánh sàn..."}
+                            placeholder={
+                                selectedImage
+                                    ? 'Nhắn thêm yêu cầu (hoặc bấm Gửi luôn)...'
+                                    : currentProductId
+                                        ? 'Hỏi chi tiết, gửi ảnh đồ mặc hoặc so sánh sàn...'
+                                        : 'Hỏi tìm giày, gửi ảnh đồ mặc, so sánh sàn...'
+                            }
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
-                            className="flex-1 px-3 py-2 border rounded-xl text-sm focus:outline-none focus:border-black"
+                            onPaste={handlePaste}
+                            className="flex-1 px-3 py-2 border rounded-xl text-sm focus:outline-none focus:border-black min-w-0"
                         />
                         <button
                             type="submit"
-                            disabled={loading || !input.trim()}
-                            className="bg-black text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-gray-800 transition disabled:opacity-50"
+                            disabled={loading || (!input.trim() && !selectedImage)}
+                            className="bg-black text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-gray-800 transition disabled:opacity-50 shrink-0"
                         >
                             Gửi
                         </button>
