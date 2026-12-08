@@ -1,5 +1,4 @@
-# BÁO CÁO TIẾN ĐỘ TUẦN 14 — TECHNICAL EVALUATION (GIAI ĐOẠN 1)
-
+# BÁO CÁO TIẾN ĐỘ TUẦN 14 
 **Dự án:** ProjectSkateBoard — Nền tảng TMĐT Giày & Trang phục Tích hợp Trợ lý AI  
 **Mốc đánh giá:** Tuần 14 — Hoàn thiện chức năng MVP, đánh giá chất lượng triển khai, tài liệu API và bằng chứng kiểm thử  
 **Nhóm thực hiện:** 2 thành viên (Thành viên 1 & Thành viên 2)
