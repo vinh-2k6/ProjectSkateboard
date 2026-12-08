@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import Project.Exception.ResourceNotFoundException;
 import Project.Model.Entity.Cart;
@@ -90,6 +91,7 @@ public class CartService {
                                 .build();
     }
 
+    @Transactional 
     public CartResponseDTO AddACartitemToCart(CartItemRequestDTO cartItemRequestDTO, int userId) {
 
         User user = this.userRepository.findById(userId)
@@ -114,7 +116,7 @@ public class CartService {
 
         Integer selectedSize = cartItemRequestDTO.getSize();
 
-        if (selectedSize == null) {
+        if(selectedSize == null) {
             throw new IllegalArgumentException("Size không được để trống");
         }
 
@@ -140,7 +142,7 @@ public class CartService {
             throw new IllegalArgumentException("Size không hợp lệ");
         }
 
-        // Kiểm tra tồn kho của riêng size này (nếu có set quantity cho size) hoặc tồn kho chung
+        //Kiểm tra tồn kho của riêng size này (nếu có set quantity cho size) hoặc tồn kho chung
         if (matchedProductSize != null && matchedProductSize.getQuantity() != null) {
             if (matchedProductSize.getQuantity() < quantity) {
                 throw new IllegalArgumentException(
@@ -167,8 +169,18 @@ public class CartService {
                 && cartItem.getSize().equals(cartItemRequestDTO.getSize())) {
 
                 // Sản phẩm đã có trong giỏ
-                int newQuantity =
-                        cartItem.getQuantity() + quantity;
+                int newQuantity = cartItem.getQuantity() + quantity;
+
+                if(matchedProductSize.getQuantity() != null) {
+                    if(matchedProductSize.getQuantity() < newQuantity) {
+                        throw new IllegalArgumentException("Số lượng tồn kho không đủ");
+                    }
+                }
+                else if (product.getQuantity() < newQuantity) {
+                    throw new IllegalArgumentException(
+                        "Số lượng tồn kho không đủ"
+                    );
+                }
 
                 cartItem.setQuantity(newQuantity);
 
@@ -199,22 +211,13 @@ public class CartService {
             cart.getItems().add(cartItem);
         }
 
-        // Trừ số lượng trong kho
-        if (matchedProductSize != null && matchedProductSize.getQuantity() != null) {
-            matchedProductSize.setQuantity(matchedProductSize.getQuantity() - quantity);
-        }
-        product.setQuantity(
-                product.getQuantity() - quantity
-        );
-
-        this.productRepository.save(product);
-
         // Lưu Cart
         this.cartRepository.save(cart);
 
         return convertCartToDTO(cart);
     }
 
+    @Transactional 
     public CartResponseDTO updateCartItemQuantity(int userId, int cartItemId, int newQuantity) {
         if (newQuantity <= 0) {
             throw new IllegalArgumentException("Số lượng phải lớn hơn 0");
@@ -255,35 +258,29 @@ public class CartService {
         // Nếu tăng số lượng thì kiểm tra tồn kho
         if (difference > 0) {
             if (matchedProductSize != null && matchedProductSize.getQuantity() != null) {
-                if (matchedProductSize.getQuantity() < difference) {
+                if (matchedProductSize.getQuantity() < newQuantity) {
                     throw new IllegalArgumentException(
                         "Số lượng tồn kho cho size " + cartItem.getSize() + " không đủ (chỉ còn " + matchedProductSize.getQuantity() + ")"
                     );
                 }
-            } else if (product.getQuantity() < difference) {
+            } else if (product.getQuantity() < newQuantity) {
                 throw new IllegalArgumentException(
                     "Số lượng tồn kho không đủ"
                 );
             }
         }
 
-        // Điều chỉnh tồn kho
-        if (matchedProductSize != null && matchedProductSize.getQuantity() != null) {
-            matchedProductSize.setQuantity(matchedProductSize.getQuantity() - difference);
-        }
-        product.setQuantity(product.getQuantity() - difference);
-
         // Cập nhật CartItem
         cartItem.setQuantity(newQuantity);
         cartItem.setPrice(product.getPrice() * newQuantity);
 
-        this.productRepository.save(product);
         this.cartItemRepository.save(cartItem);
         this.cartRepository.save(cart);
 
         return convertCartToDTO(cart);
     }
 
+    @Transactional(readOnly = true)
     public CartResponseDTO fetchCartResponseDTO(int userId) {
         User user = this.userRepository.findById(userId)
                                     .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay user"));
@@ -297,6 +294,7 @@ public class CartService {
         return convertCartToDTO(cart);
     }
 
+    @Transactional 
     public void deleteCartItemById(int userId, int cartItemId) {
         User user = this.userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay user"));
@@ -325,19 +323,6 @@ public class CartService {
         if (cartItem == null) {
             throw new ResourceNotFoundException("Khong tim thay cart item");
         }
-        Product product = cartItem.getProduct();
-        if (product.getSizes() != null && cartItem.getSize() != null) {
-            for (ProductSize ps : product.getSizes()) {
-                if (cartItem.getSize().equals(ps.getSize())) {
-                    if (ps.getQuantity() != null) {
-                        ps.setQuantity(ps.getQuantity() + cartItem.getQuantity());
-                    }
-                    break;
-                }
-            }
-        }
-        product.setQuantity(product.getQuantity() + cartItem.getQuantity());
-        this.productRepository.save(product);
 
         boolean removed = cart.getItems()
                 .removeIf(item -> item.getId().equals(cartItemId));

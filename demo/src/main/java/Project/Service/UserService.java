@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import Project.Exception.ResourceAlreadyExistsException;
@@ -21,6 +22,7 @@ import Project.Model.DTO.Request.UserRequestDTO;
 import Project.Model.DTO.Response.UserResponseDTO;
 import Project.Repository.RoleRepository;
 import Project.Repository.UserRepository;
+
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -57,6 +59,7 @@ public class UserService {
 		return userResponseDTO;
 	}
 
+	@Transactional
 	public UserResponseDTO createUser(UserRequestDTO userRequestDTO) {
 		if (this.userRepository.existsByEmail(userRequestDTO.getEmail())) {
 			throw new ResourceAlreadyExistsException("Email đã tồn tại: " + userRequestDTO.getEmail());
@@ -113,6 +116,7 @@ public class UserService {
 		return this.userRepository.findByEmail(email);
 	}
 
+	@Transactional 
 	public User findOrCreateGoogleUser(String googleId, String email, String name) {
 		User googleUser = this.userRepository.findByGoogleId(googleId);
 

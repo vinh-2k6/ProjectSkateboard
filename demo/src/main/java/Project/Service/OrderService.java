@@ -9,6 +9,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import Project.Exception.ResourceNotFoundException;
 import Project.Model.Entity.Order;
@@ -23,6 +24,7 @@ import Project.Model.DTO.Response.OrderResponseDTO;
 import Project.Repository.OrderRepository;
 import Project.Repository.ProductRepository;
 import Project.Repository.UserRepository;
+
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -62,7 +64,13 @@ public class OrderService {
                 .build();
     }
 
+    @Transactional 
     public OrderResponseDTO createOrder(CreateOrderItemDTO request) {
+        if (request == null || request.getItems() == null || request.getItems().isEmpty()) {
+            throw new IllegalArgumentException(
+                "Đơn hàng phải có ít nhất một sản phẩm"
+            );
+        }
 
         Order order = new Order();
 
@@ -73,38 +81,81 @@ public class OrderService {
 
         List<OrderItem> orderItems = new ArrayList<>();
 
-        for (OrderItemRequestDTO itemRequest : request.getItems()) {
+        for(OrderItemRequestDTO itemRequest : request.getItems()) {
 
-            OrderItem orderItem = new OrderItem();
+            // 1. Kiểm tra số lượng đặt mua
+            int quantity = itemRequest.getQuantity();
 
+            if(quantity <= 0) {
+                throw new IllegalArgumentException(
+                    "Số lượng phải lớn hơn 0"
+                );
+            }
+
+            // 2. Tìm Product
             Product product = this.productRepository
                     .findById(itemRequest.getProduct_Id())
                     .orElseThrow(() ->
-                            new ResourceNotFoundException("Khong co product"));
+                            new ResourceNotFoundException("Không có product"));
 
+            // 3. Tìm size tương ứng
             ProductSize matchedSize = null;
-            if (product.getSizes() != null) {
+
+            if(product.getSizes() != null) {
                 for (ProductSize ps : product.getSizes()) {
-                    if(ps.getSize() == itemRequest.getSize()) {
+                    if (ps.getSize().equals(itemRequest.getSize())) {
                         matchedSize = ps;
                         break;
                     }
                 }
             }
 
-            if (matchedSize == null) {
-                throw new ResourceNotFoundException("Size khong ton tai");
+            if(matchedSize == null) {
+                throw new ResourceNotFoundException("Size không tồn tại");
             }
+
+            // 4. Kiểm tra tồn kho của size
+            if(matchedSize.getQuantity() != null) {
+
+                if(matchedSize.getQuantity() < quantity) {
+                    throw new IllegalArgumentException(
+                        "Size " + matchedSize.getSize()
+                        + " chỉ còn " + matchedSize.getQuantity()
+                    );
+                }
+
+                // 5. Trừ tồn kho của size
+                matchedSize.setQuantity(
+                    matchedSize.getQuantity() - quantity
+                );
+
+            } else {
+
+                // Nếu size chưa có quantity thì kiểm tra tồn kho chung
+                if(product.getQuantity() < quantity) {
+                    throw new IllegalArgumentException(
+                        "Số lượng sản phẩm trong kho không đủ"
+                    );
+                }
+            }
+
+
+            product.setQuantity(product.getQuantity() - quantity);
+
+            // 7. Tạo OrderItem
+            OrderItem orderItem = new OrderItem();
 
             orderItem.setProduct(product);
             orderItem.setPrice(product.getPrice());
-            orderItem.setQuantity(itemRequest.getQuantity());
+            orderItem.setQuantity(quantity);
             orderItem.setSize(itemRequest.getSize());
             orderItem.setOrder(order);
 
-            totalPrice += orderItem.getPrice() * orderItem.getQuantity();
+            totalPrice += product.getPrice() * quantity;
 
             orderItems.add(orderItem);
+
+            this.productRepository.save(product);
         }
 
         order.setTotalPrice(totalPrice);
@@ -161,12 +212,47 @@ public class OrderService {
         );
     }
 
+    @Transactional
     public OrderResponseDTO updateOrderStatus(int id, String status) {
 
-        Order order = orderRepository
-                .findById(id)
+        Order order = orderRepository.findById(id)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Khong co don hang"));
+                        new ResourceNotFoundException("Không có đơn hàng"));
+
+        // Chỉ hoàn kho khi chuyển sang CANCELLED lần đầu
+        if ("CANCELLED".equals(status)
+                && !"CANCELLED".equals(order.getStatus())) {
+
+            for (OrderItem item : order.getOrderItems()) {
+
+                Product product = item.getProduct();
+
+                // Tìm lại size tương ứng
+                ProductSize matchedSize = null;
+
+                if (product.getSizes() != null) {
+                    for (ProductSize ps : product.getSizes()) {
+
+                        if (ps.getSize().equals(item.getSize())) {
+                            matchedSize = ps;
+                            break;
+                        }
+                    }
+                }
+
+                if (matchedSize != null && matchedSize.getQuantity() != null) {
+
+                    matchedSize.setQuantity(
+                            matchedSize.getQuantity() + item.getQuantity()
+                    );
+                }
+
+                // Hoàn lại tổng số lượng sản phẩm
+                product.setQuantity(
+                        product.getQuantity() + item.getQuantity()
+                );
+            }
+        }
 
         order.setStatus(status);
 
@@ -175,6 +261,7 @@ public class OrderService {
         );
     }
 
+    @Transactional 
     public OrderResponseDTO updateOrderById(int id, CreateOrderItemDTO updateOrderItem) {
 
         Order order = this.orderRepository

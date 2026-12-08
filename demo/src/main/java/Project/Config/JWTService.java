@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import Project.Exception.ResourceNotFoundException;
 import Project.Model.Entity.RefreshToken;
@@ -97,6 +98,7 @@ public class JWTService {
         return token;
     }
 
+	@Transactional 
     public ExchangeTokenResponse handleExchangeToken(String inputToken) {
 		// check refresh token in db
 		RefreshToken currentRefreshToken = this.refreshTokenService.findRefreshTokenByToken(inputToken);

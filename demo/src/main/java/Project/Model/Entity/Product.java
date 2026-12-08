@@ -45,7 +45,7 @@ public class Product {
     private Integer price;
 
     @NotNull(message = "Quantity không được để trống")
-    @Min(value = 1, message = "Quantity phải lớn hơn hoặc bằng 1")
+    @Min(value = 0, message = "Quantity phải lớn hơn hoặc bằng 1")
     private Integer quantity;
 
     @NotBlank(message = "image không được để trống")

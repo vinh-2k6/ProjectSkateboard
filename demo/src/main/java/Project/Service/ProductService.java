@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import Project.Helper.PageResponse;
 import Project.Exception.ResourceNotFoundException;
@@ -26,6 +27,7 @@ import Project.Model.DTO.Response.UserResponseDTO;
 import Project.Repository.BrandRepository;
 import Project.Repository.CategoryRepository;
 import Project.Repository.ProductRepository;
+
 import lombok.RequiredArgsConstructor;
 
 @Service 
@@ -113,6 +115,7 @@ public class ProductService {
         return product;
     }
 
+    @Transactional 
     public ProductResponseDTO createProduct(ProductRequestDTO productRequestDTO) {
         Product product = this.productRepository.save(converDTOtoProduct(productRequestDTO));
         return convertProductToDTO(product);
@@ -184,7 +187,7 @@ public class ProductService {
         return productResponseDTOs;
     }
 
-
+    @Transactional
     public ProductResponseDTO updateProductById(int id, ProductRequestDTO updateProduct) {
         Product productInDB = this.productRepository.findById(id)
                             .orElseThrow(() -> new ResourceNotFoundException("product not exist"));
@@ -235,6 +238,7 @@ public class ProductService {
         return convertProductToDTO(productInDB);
     }
 
+    @Transactional 
     public void deleteProductById(int id) {
         Product productInDB = this.productRepository.findById(id)
                             .orElseThrow(() -> new ResourceNotFoundException("product not exist"));
