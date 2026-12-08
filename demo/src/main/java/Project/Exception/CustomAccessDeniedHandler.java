@@ -24,7 +24,7 @@ public class CustomAccessDeniedHandler implements AccessDeniedHandler {
 				  "status": 403,
 				  "error": "FORBIDDEN",
 				  "data": null,
-				  "message": "Bạn không có quyền truy cập tài nguyên này",
+				  "message": "Bạn không có quyền truy cập tài nguyên này"
 				}
 				""";
 

@@ -8,6 +8,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -66,20 +67,57 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, CustomAccessDeniedHandler customAccessDeniedHandler,
 			CustomAuthenticationEntryPoint customAuthenticationEntryPoint) throws Exception {
         http.authorizeHttpRequests(request -> request
+                // Public endpoints
                 .requestMatchers(
                         "/api/v1/auth/login",
                         "/api/v1/auth/register",
                         "/api/v1/auth/google",
-                        "/api/v1/products",
-                        "/api/v1/products/{id}",
-                        "/api/v1/products/{productId}/comments",
-                        "/api/v1/products/**",
-                        "/api/v1/comments",
-                        "/api/v1/comments/**",
                         "/api/v1/auth/forgot-password",
                         "/api/v1/auth/reset-password",
                         "/ws/**"
                 ).permitAll()
+                .requestMatchers(HttpMethod.GET,
+                        "/api/v1/products/**",
+                        "/api/v1/comments/**",
+                        "/api/v1/brands/**",
+                        "/api/v1/categories/**"
+                ).permitAll()
+
+                // User & Admin endpoints (specific sub-paths before generic /users/{id} or /products/{id})
+                .requestMatchers(
+                        "/api/v1/auth/account",
+                        "/api/v1/auth/logout",
+                        "/api/v1/users/{userId}/cart/**",
+                        "/api/v1/orders/**",
+                        "/api/v1/my-orders",
+                        "/api/v1/chat"
+                ).hasAnyRole("USER", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/v1/users/{id}").hasAnyRole("USER", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/users/{id}").hasAnyRole("USER", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/v1/comments").hasAnyRole("USER", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/products/{productId}/comments/{id}").hasAnyRole("USER", "ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/comments/{id}").hasAnyRole("USER", "ADMIN")
+
+                // Admin-only endpoints
+                .requestMatchers(HttpMethod.POST,
+                        "/api/v1/products",
+                        "/api/v1/brands",
+                        "/api/v1/categories"
+                ).hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT,
+                        "/api/v1/products/{id}",
+                        "/api/v1/brands/{id}",
+                        "/api/v1/categories/{id}"
+                ).hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE,
+                        "/api/v1/products/{id}",
+                        "/api/v1/brands/{id}",
+                        "/api/v1/categories/{id}",
+                        "/api/v1/users/{id}"
+                ).hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/v1/users").hasRole("ADMIN")
+                .requestMatchers("/api/v1/roles/**").hasRole("ADMIN")
+
                 .anyRequest().authenticated()
         );
 
