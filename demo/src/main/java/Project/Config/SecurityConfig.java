@@ -74,7 +74,10 @@ public class SecurityConfig {
                         "/api/v1/auth/google",
                         "/api/v1/auth/forgot-password",
                         "/api/v1/auth/reset-password",
-                        "/ws/**"
+                        "/ws/**",
+                        "/swagger-ui/**",
+                "/swagger-ui.html",
+                "/v3/api-docs/**"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET,
                         "/api/v1/products/**",

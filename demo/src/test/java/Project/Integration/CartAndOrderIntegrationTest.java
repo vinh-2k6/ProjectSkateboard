@@ -24,6 +24,7 @@ import Project.Repository.CartItemRepository;
 import Project.Repository.CartRepository;
 import Project.Repository.OrderRepository;
 import Project.Repository.ProductRepository;
+import Project.Repository.ProductSizeRepository;
 import Project.Repository.RefreshTokenRepository;
 import Project.Repository.UserRepository;
 import Project.Service.CartService;
@@ -106,6 +107,8 @@ class CartAndOrderIntegrationTest {
     @MockitoBean
     private ProductRepository productRepository;
     @MockitoBean
+    private ProductSizeRepository productSizeRepository;
+    @MockitoBean
     private UserRepository userRepository;
     @MockitoBean
     private UserService userService;
@@ -162,6 +165,52 @@ class CartAndOrderIntegrationTest {
         when(userRepository.findByEmail("customer@gmail.com")).thenReturn(customer);
         when(productRepository.findById(10)).thenReturn(Optional.of(product));
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productSizeRepository.deductSizeStock(anyInt(), anyInt(), anyInt())).thenAnswer(inv -> {
+            int pid = inv.getArgument(0);
+            int size = inv.getArgument(1);
+            int qty = inv.getArgument(2);
+            if (product.getId() != pid) return 0;
+            return product.getSizes().stream()
+                    .filter(s -> s.getSize().equals(size) && s.getQuantity() != null && s.getQuantity() >= qty)
+                    .findFirst()
+                    .map(s -> {
+                        s.setQuantity(s.getQuantity() - qty);
+                        return 1;
+                    })
+                    .orElse(0);
+        });
+        when(productRepository.deductProductStock(anyInt(), anyInt())).thenAnswer(inv -> {
+            int pid = inv.getArgument(0);
+            int qty = inv.getArgument(1);
+            if (product.getId() == pid && product.getQuantity() >= qty) {
+                product.setQuantity(product.getQuantity() - qty);
+                return 1;
+            }
+            return 0;
+        });
+        when(productSizeRepository.restoreSizeQuantity(anyInt(), any(), anyInt())).thenAnswer(inv -> {
+            int pid = inv.getArgument(0);
+            Integer size = inv.getArgument(1);
+            int qty = inv.getArgument(2);
+            if (product.getId() != pid) return 0;
+            return product.getSizes().stream()
+                    .filter(s -> s.getSize().equals(size))
+                    .findFirst()
+                    .map(s -> {
+                        s.setQuantity(s.getQuantity() + qty);
+                        return 1;
+                    })
+                    .orElse(0);
+        });
+        when(productRepository.restoreProductQuantity(anyInt(), anyInt())).thenAnswer(inv -> {
+            int pid = inv.getArgument(0);
+            int qty = inv.getArgument(1);
+            if (product.getId() == pid) {
+                product.setQuantity(product.getQuantity() + qty);
+                return 1;
+            }
+            return 0;
+        });
 
         when(cartItemRepository.save(any(CartItem.class))).thenAnswer(inv -> {
             CartItem item = inv.getArgument(0);
@@ -178,6 +227,14 @@ class CartAndOrderIntegrationTest {
         });
         when(orderRepository.findById(anyInt()))
                 .thenAnswer(inv -> Optional.ofNullable(ordersById.get(inv.<Integer>getArgument(0))));
+        when(orderRepository.cancelOrderIfNotCancelled(anyInt())).thenAnswer(inv -> {
+            Order o = ordersById.get(inv.<Integer>getArgument(0));
+            if (o != null && !"CANCELLED".equals(o.getStatus())) {
+                o.setStatus("CANCELLED");
+                return 1;
+            }
+            return 0;
+        });
         when(orderRepository.searchOrdersOfUser(1))
                 .thenAnswer(inv -> new ArrayList<>(ordersById.values()));
     }

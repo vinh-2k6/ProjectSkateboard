@@ -83,10 +83,24 @@ class ProductValidationTest {
     }
 
     @Test
-    void validateProduct_shouldReturnViolationsWhenQuantityIsLessThanOne() {
+    void validateProduct_shouldPassWhenQuantityIsZero() {
         // Arrange
         Product product = createValidProduct();
         product.setQuantity(0);
+
+        // Act
+        Set<ConstraintViolation<Product>> violations =
+                validator.validate(product);
+
+        // Assert
+        assertThat(violations).isEmpty();
+    }
+
+    @Test
+    void validateProduct_shouldReturnViolationsWhenQuantityIsNegative() {
+        // Arrange
+        Product product = createValidProduct();
+        product.setQuantity(-1);
 
         // Act
         Set<ConstraintViolation<Product>> violations =

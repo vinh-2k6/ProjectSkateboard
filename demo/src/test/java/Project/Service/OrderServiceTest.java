@@ -23,6 +23,7 @@ import Project.Exception.ResourceNotFoundException;
 import Project.Model.Entity.Order;
 import Project.Model.Entity.OrderItem;
 import Project.Model.Entity.Product;
+import Project.Model.Entity.ProductSize;
 import Project.Model.Entity.User;
 import Project.Model.DTO.Request.CreateOrderItemDTO;
 import Project.Model.DTO.Request.OrderItemRequestDTO;
@@ -30,6 +31,7 @@ import Project.Model.DTO.Response.OrderItemResponseDTO;
 import Project.Model.DTO.Response.OrderResponseDTO;
 import Project.Repository.OrderRepository;
 import Project.Repository.ProductRepository;
+import Project.Repository.ProductSizeRepository;
 import Project.Repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,10 +46,14 @@ class OrderServiceTest {
     @Mock
     private ProductRepository productRepository;
 
+    @Mock
+    private ProductSizeRepository productSizeRepository;
+
     @InjectMocks
     private OrderService orderService;
 
     private Product product;
+    private ProductSize productSize;
     private User user;
     private Order order;
     private OrderItem orderItem;
@@ -58,6 +64,15 @@ class OrderServiceTest {
         product.setId(10);
         product.setName("Skateboard");
         product.setPrice(500);
+        product.setQuantity(10);
+
+        productSize = new ProductSize();
+        productSize.setId(1);
+        productSize.setSize(40);
+        productSize.setQuantity(10);
+        productSize.setProduct(product);
+
+        product.setSizes(new ArrayList<>(List.of(productSize)));
 
         user = new User();
         user.setId(1);
@@ -73,6 +88,7 @@ class OrderServiceTest {
         orderItem = new OrderItem();
         orderItem.setId(1);
         orderItem.setProduct(product);
+        orderItem.setSize(40);
         orderItem.setQuantity(2);
         orderItem.setPrice(500);
         orderItem.setOrder(order);
@@ -87,10 +103,11 @@ class OrderServiceTest {
 
     // Helper tạo OrderItemRequestDTO
     private OrderItemRequestDTO createOrderItemRequestDTO(
-            int productId, int quantity) {
+            int productId, int size, int quantity) {
 
         OrderItemRequestDTO request = new OrderItemRequestDTO();
         request.setProduct_Id(productId);
+        request.setSize(size);
         request.setQuantity(quantity);
 
         return request;
@@ -102,7 +119,7 @@ class OrderServiceTest {
 
         request.setItems(
                 new ArrayList<>(List.of(
-                        createOrderItemRequestDTO(10, 2)
+                        createOrderItemRequestDTO(10, 40, 2)
                 ))
         );
 
@@ -132,6 +149,7 @@ class OrderServiceTest {
         assertEquals(1, result.getId());
         assertEquals(10, result.getProduct_Id());
         assertEquals("Skateboard", result.getProduct_Name());
+        assertEquals(40, result.getSize());
         assertEquals(2, result.getQuantity());
         assertEquals(500, result.getPrice());
     }
@@ -171,6 +189,12 @@ class OrderServiceTest {
         when(productRepository.findById(10))
                 .thenReturn(Optional.of(product));
 
+        when(productSizeRepository.deductSizeStock(10, 40, 2))
+                .thenReturn(1);
+
+        when(productRepository.deductProductStock(10, 2))
+                .thenReturn(1);
+
         when(userRepository.findByEmail("test@gmail.com"))
                 .thenReturn(user);
 
@@ -183,12 +207,59 @@ class OrderServiceTest {
 
         assertNotNull(result);
         assertEquals(1000, result.getTotalPrice());
-        assertEquals("PENGDING", result.getStatus());
+        assertEquals("PENDING", result.getStatus());
         assertEquals(1, result.getOrderItems().size());
 
         verify(productRepository).findById(10);
+        verify(productSizeRepository).deductSizeStock(10, 40, 2);
+        verify(productRepository).deductProductStock(10, 2);
+        verify(productRepository, never()).save(any(Product.class));
         verify(userRepository).findByEmail("test@gmail.com");
         verify(orderRepository).save(any(Order.class));
+    }
+
+    // 3b. createOrder thất bại khi size không đủ tồn kho
+    @Test
+    void createOrder_shouldThrowExceptionWhenSizeStockInsufficient() {
+
+        CreateOrderItemDTO request = createOrderRequest();
+
+        when(productRepository.findById(10))
+                .thenReturn(Optional.of(product));
+
+        when(productSizeRepository.deductSizeStock(10, 40, 2))
+                .thenReturn(0);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> orderService.createOrder(request)
+        );
+
+        verify(productRepository, never()).deductProductStock(anyInt(), anyInt());
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    // 3c. createOrder thất bại khi tổng tồn kho sản phẩm không đủ
+    @Test
+    void createOrder_shouldThrowExceptionWhenProductStockInsufficient() {
+
+        CreateOrderItemDTO request = createOrderRequest();
+
+        when(productRepository.findById(10))
+                .thenReturn(Optional.of(product));
+
+        when(productSizeRepository.deductSizeStock(10, 40, 2))
+                .thenReturn(1);
+
+        when(productRepository.deductProductStock(10, 2))
+                .thenReturn(0);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> orderService.createOrder(request)
+        );
+
+        verify(orderRepository, never()).save(any(Order.class));
     }
 
     // 4. createOrder khi Product không tồn tại
@@ -269,37 +340,53 @@ class OrderServiceTest {
         );
     }
 
-    // 9. cancelOrder thành công
+    // 9. updateOrderStatus sang CANCELLED hoàn kho thành công
     @Test
-    void cancelOrder_shouldChangeStatusToCancelled() {
+    void updateOrderStatus_shouldCancelAndRestoreStock() {
 
         when(orderRepository.findById(100))
                 .thenReturn(Optional.of(order));
 
-        when(orderRepository.save(any(Order.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(orderRepository.cancelOrderIfNotCancelled(100))
+                .thenReturn(1);
+
+        when(productSizeRepository.restoreSizeQuantity(10, 40, 2))
+                .thenReturn(1);
+
+        when(productRepository.restoreProductQuantity(10, 2))
+                .thenReturn(1);
 
         OrderResponseDTO result =
-                orderService.cancelOrder(100);
+                orderService.updateOrderStatus(100, "CANCELLED");
 
         assertNotNull(result);
         assertEquals("CANCELLED", result.getStatus());
 
-        verify(orderRepository).save(order);
+        verify(orderRepository).cancelOrderIfNotCancelled(100);
+        verify(productSizeRepository).restoreSizeQuantity(10, 40, 2);
+        verify(productRepository).restoreProductQuantity(10, 2);
+        verify(orderRepository, never()).save(any(Order.class));
     }
 
-    // 10. cancelOrder khi không tìm thấy
+    // 10. updateOrderStatus sang CANCELLED khi đơn đã CANCELLED (hoặc bị request khác hủy trước) không hoàn kho lần nữa
     @Test
-    void cancelOrder_shouldThrowExceptionWhenNotFound() {
+    void updateOrderStatus_shouldNotRestoreStockWhenAlreadyCancelled() {
 
-        when(orderRepository.findById(999))
-                .thenReturn(Optional.empty());
+        when(orderRepository.findById(100))
+                .thenReturn(Optional.of(order));
 
-        assertThrows(
-                ResourceNotFoundException.class,
-                () -> orderService.cancelOrder(999)
-        );
+        when(orderRepository.cancelOrderIfNotCancelled(100))
+                .thenReturn(0);
 
+        OrderResponseDTO result =
+                orderService.updateOrderStatus(100, "CANCELLED");
+
+        assertNotNull(result);
+        assertEquals("CANCELLED", result.getStatus());
+
+        verify(orderRepository).cancelOrderIfNotCancelled(100);
+        verify(productSizeRepository, never()).restoreSizeQuantity(anyInt(), any(), anyInt());
+        verify(productRepository, never()).restoreProductQuantity(anyInt(), anyInt());
         verify(orderRepository, never()).save(any(Order.class));
     }
 

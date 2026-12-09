@@ -38,6 +38,7 @@ import Project.Repository.CategoryRepository;
 import Project.Repository.CommentRepository;
 import Project.Repository.OrderRepository;
 import Project.Repository.ProductRepository;
+import Project.Repository.ProductSizeRepository;
 import Project.Repository.RefreshTokenRepository;
 import Project.Repository.RoleRepository;
 import Project.Repository.UserRepository;
@@ -141,6 +142,8 @@ class E2EShoppingAndAdminFlowTest {
     private CategoryRepository categoryRepository;
     @MockitoBean
     private ProductRepository productRepository;
+    @MockitoBean
+    private ProductSizeRepository productSizeRepository;
     @MockitoBean
     private CartRepository cartRepository;
     @MockitoBean
@@ -253,6 +256,52 @@ class E2EShoppingAndAdminFlowTest {
         });
         when(productRepository.findById(anyInt()))
                 .thenAnswer(inv -> Optional.ofNullable(productsById.get(inv.<Integer>getArgument(0))));
+        when(productSizeRepository.deductSizeStock(anyInt(), anyInt(), anyInt())).thenAnswer(inv -> {
+            Product p = productsById.get(inv.<Integer>getArgument(0));
+            int size = inv.getArgument(1);
+            int qty = inv.getArgument(2);
+            if (p == null || p.getSizes() == null) return 0;
+            return p.getSizes().stream()
+                    .filter(s -> s.getSize().equals(size) && s.getQuantity() != null && s.getQuantity() >= qty)
+                    .findFirst()
+                    .map(s -> {
+                        s.setQuantity(s.getQuantity() - qty);
+                        return 1;
+                    })
+                    .orElse(0);
+        });
+        when(productRepository.deductProductStock(anyInt(), anyInt())).thenAnswer(inv -> {
+            Product p = productsById.get(inv.<Integer>getArgument(0));
+            int qty = inv.getArgument(1);
+            if (p != null && p.getQuantity() >= qty) {
+                p.setQuantity(p.getQuantity() - qty);
+                return 1;
+            }
+            return 0;
+        });
+        when(productSizeRepository.restoreSizeQuantity(anyInt(), any(), anyInt())).thenAnswer(inv -> {
+            Product p = productsById.get(inv.<Integer>getArgument(0));
+            Integer size = inv.getArgument(1);
+            int qty = inv.getArgument(2);
+            if (p == null || p.getSizes() == null) return 0;
+            return p.getSizes().stream()
+                    .filter(s -> s.getSize().equals(size))
+                    .findFirst()
+                    .map(s -> {
+                        s.setQuantity(s.getQuantity() + qty);
+                        return 1;
+                    })
+                    .orElse(0);
+        });
+        when(productRepository.restoreProductQuantity(anyInt(), anyInt())).thenAnswer(inv -> {
+            Product p = productsById.get(inv.<Integer>getArgument(0));
+            int qty = inv.getArgument(1);
+            if (p != null) {
+                p.setQuantity(p.getQuantity() + qty);
+                return 1;
+            }
+            return 0;
+        });
         when(productRepository.findAll(any(Pageable.class)))
                 .thenAnswer(inv -> new PageImpl<>(new ArrayList<>(productsById.values())));
 
@@ -271,6 +320,14 @@ class E2EShoppingAndAdminFlowTest {
         });
         when(orderRepository.findById(anyInt()))
                 .thenAnswer(inv -> Optional.ofNullable(ordersById.get(inv.<Integer>getArgument(0))));
+        when(orderRepository.cancelOrderIfNotCancelled(anyInt())).thenAnswer(inv -> {
+            Order o = ordersById.get(inv.<Integer>getArgument(0));
+            if (o != null && !"CANCELLED".equals(o.getStatus())) {
+                o.setStatus("CANCELLED");
+                return 1;
+            }
+            return 0;
+        });
         when(orderRepository.searchOrdersOfUser(anyInt())).thenAnswer(inv -> {
             int uid = inv.getArgument(0);
             return ordersById.values().stream()

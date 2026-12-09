@@ -53,7 +53,7 @@ class GeminiServiceTest {
         String message = "Xin chào";
 
         when(contentGenerator.generate(
-                eq("gemini-3.7-flash"),
+                eq("gemini-3.5-flash"),
                 eq(message),
                 isNull()))
                 .thenReturn(response);
@@ -69,7 +69,7 @@ class GeminiServiceTest {
                 .isEqualTo("Xin chào khách hàng!");
 
         verify(contentGenerator).generate(
-                "gemini-3.7-flash",
+                "gemini-3.5-flash",
                 message,
                 null
         );
@@ -99,7 +99,7 @@ class GeminiServiceTest {
                 """;
 
         when(contentGenerator.generate(
-                eq("gemini-3.7-flash"),
+                eq("gemini-3.5-flash"),
                 anyString(),
                 any()))
                 .thenReturn(response);
@@ -148,7 +148,7 @@ class GeminiServiceTest {
                 """;
 
         when(contentGenerator.generate(
-                eq("gemini-3.7-flash"),
+                eq("gemini-3.5-flash"),
                 anyString(),
                 any()))
                 .thenReturn(response);
@@ -178,7 +178,7 @@ class GeminiServiceTest {
 
         // Arrange
         when(contentGenerator.generate(
-                eq("gemini-3.7-flash"),
+                eq("gemini-3.5-flash"),
                 anyString(),
                 any()))
                 .thenReturn(response);
@@ -213,7 +213,7 @@ class GeminiServiceTest {
                 List.of("Nike", "Adidas");
 
         when(contentGenerator.generate(
-                eq("gemini-3.7-flash"),
+                eq("gemini-3.5-flash"),
                 anyString(),
                 any()))
                 .thenReturn(response);
@@ -241,7 +241,7 @@ class GeminiServiceTest {
                 ArgumentCaptor.forClass(String.class);
 
         verify(contentGenerator).generate(
-                eq("gemini-3.7-flash"),
+                eq("gemini-3.5-flash"),
                 promptCaptor.capture(),
                 any()
         );

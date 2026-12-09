@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -57,5 +58,25 @@ public interface ProductRepository extends JpaRepository<Product, Integer>{
             @Param("minPrice") BigDecimal minPrice,
             @Param("maxPrice") BigDecimal maxPrice,
             Pageable pageable
+    );
+
+    @Modifying
+    @Query("""
+        UPDATE Product p
+        SET p.quantity = p.quantity - :qty
+        WHERE p.id = :productId
+        AND p.quantity >= :qty
+    """)
+    int deductProductStock(@Param("productId") int productId, @Param("qty") int qty);
+
+    @Modifying
+    @Query("""
+        UPDATE Product p
+        SET p.quantity = p.quantity + :quantity
+        WHERE p.id = :productId
+    """)
+    int restoreProductQuantity(
+        @Param("productId") int productId,
+        @Param("quantity") int quantity
     );
 }

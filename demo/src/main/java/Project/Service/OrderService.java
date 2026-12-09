@@ -23,6 +23,7 @@ import Project.Model.DTO.Response.OrderItemResponseDTO;
 import Project.Model.DTO.Response.OrderResponseDTO;
 import Project.Repository.OrderRepository;
 import Project.Repository.ProductRepository;
+import Project.Repository.ProductSizeRepository;
 import Project.Repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
+    private final ProductSizeRepository productSizeRepository;
 
     public OrderItemResponseDTO convertOrderItemToDTO(OrderItem orderItem) {
 
@@ -116,33 +118,19 @@ public class OrderService {
 
             // 4. Kiểm tra tồn kho của size
             if(matchedSize.getQuantity() != null) {
+                int sizeUpdated = this.productSizeRepository.deductSizeStock(product.getId(), itemRequest.getSize(), quantity);
 
-                if(matchedSize.getQuantity() < quantity) {
-                    throw new IllegalArgumentException(
-                        "Size " + matchedSize.getSize()
-                        + " chỉ còn " + matchedSize.getQuantity()
-                    );
+                if(sizeUpdated == 0) {
+                    throw new IllegalArgumentException("Size " + matchedSize.getSize() + " không đủ số lượng tồn kho");
                 }
 
-                // 5. Trừ tồn kho của size
-                matchedSize.setQuantity(
-                    matchedSize.getQuantity() - quantity
-                );
+            } 
 
-            } else {
-
-                // Nếu size chưa có quantity thì kiểm tra tồn kho chung
-                if(product.getQuantity() < quantity) {
-                    throw new IllegalArgumentException(
-                        "Số lượng sản phẩm trong kho không đủ"
-                    );
-                }
+            int productUpdated = this.productRepository.deductProductStock(product.getId(), quantity);
+            if(productUpdated == 0) {
+                throw new IllegalArgumentException("Sản phẩm không đủ tồn kho");
             }
 
-
-            product.setQuantity(product.getQuantity() - quantity);
-
-            // 7. Tạo OrderItem
             OrderItem orderItem = new OrderItem();
 
             orderItem.setProduct(product);
@@ -154,8 +142,6 @@ public class OrderService {
             totalPrice += product.getPrice() * quantity;
 
             orderItems.add(orderItem);
-
-            this.productRepository.save(product);
         }
 
         order.setTotalPrice(totalPrice);
@@ -198,19 +184,19 @@ public class OrderService {
         return convertOrderToDTO(order);
     }
 
-    public OrderResponseDTO cancelOrder(int id) {
+    // public OrderResponseDTO cancelOrder(int id) {
 
-        Order order = orderRepository
-                .findById(id)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Khong co don hang"));
+    //     Order order = orderRepository
+    //             .findById(id)
+    //             .orElseThrow(() ->
+    //                     new ResourceNotFoundException("Khong co don hang"));
 
-        order.setStatus("CANCELLED");
+    //     order.setStatus("CANCELLED");
 
-        return convertOrderToDTO(
-                orderRepository.save(order)
-        );
-    }
+    //     return convertOrderToDTO(
+    //             orderRepository.save(order)
+    //     );
+    // }
 
     @Transactional
     public OrderResponseDTO updateOrderStatus(int id, String status) {
@@ -220,8 +206,14 @@ public class OrderService {
                         new ResourceNotFoundException("Không có đơn hàng"));
 
         // Chỉ hoàn kho khi chuyển sang CANCELLED lần đầu
-        if ("CANCELLED".equals(status)
-                && !"CANCELLED".equals(order.getStatus())) {
+        if("CANCELLED".equals(status)) {
+            int updated = this.orderRepository.cancelOrderIfNotCancelled(id);
+
+            if(updated == 0) {
+                OrderResponseDTO response = convertOrderToDTO(order);
+                response.setStatus("CANCELLED");
+                return response;
+            }
 
             for (OrderItem item : order.getOrderItems()) {
 
@@ -230,28 +222,32 @@ public class OrderService {
                 // Tìm lại size tương ứng
                 ProductSize matchedSize = null;
 
-                if (product.getSizes() != null) {
-                    for (ProductSize ps : product.getSizes()) {
+                if(product.getSizes() != null) {
+                    for(ProductSize ps : product.getSizes()) {
 
-                        if (ps.getSize().equals(item.getSize())) {
+                        if(ps.getSize().equals(item.getSize())) {
                             matchedSize = ps;
                             break;
                         }
                     }
                 }
 
-                if (matchedSize != null && matchedSize.getQuantity() != null) {
-
-                    matchedSize.setQuantity(
-                            matchedSize.getQuantity() + item.getQuantity()
-                    );
+                if(matchedSize != null && matchedSize.getQuantity() != null) {
+                    int sizeUpdated = this.productSizeRepository.restoreSizeQuantity(product.getId(), item.getSize(), item.getQuantity());
+                    if(sizeUpdated == 0) {
+                        throw new IllegalArgumentException("Không tìm thấy size để hoàn kho");
+                    }
                 }
 
                 // Hoàn lại tổng số lượng sản phẩm
-                product.setQuantity(
-                        product.getQuantity() + item.getQuantity()
-                );
+                int productUpdated = this.productRepository.restoreProductQuantity(product.getId(), item.getQuantity());
+                if(productUpdated == 0) {
+                    throw new IllegalArgumentException("Không tìm thấy sản phẩm để hoàn kho");
+                }
             }
+            OrderResponseDTO orderResponseDTO = convertOrderToDTO(order);
+            orderResponseDTO.setStatus("CANCELLED");
+            return orderResponseDTO;
         }
 
         order.setStatus(status);
@@ -285,7 +281,7 @@ public class OrderService {
             ProductSize matchedSize = null;
             if (product.getSizes() != null) {
                 for (ProductSize ps : product.getSizes()) {
-                    if (ps.getSize() == itemRequest.getSize()) {
+                    if (ps.getSize().equals(itemRequest.getSize())) {
                         matchedSize = ps;
                         break;
                     }
