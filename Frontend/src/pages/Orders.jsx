@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { orderService } from '../services/orderService';
+import { paymentService } from '../services/paymentService';
 import { Client } from "@stomp/stompjs";
 
 export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [payingOrderId, setPayingOrderId] = useState(null);
   const navigate = useNavigate();
 
   const fetchOrders = async () => {
@@ -103,13 +105,33 @@ export default function Orders() {
     }
   };
 
+  const handlePayWithVNPay = async (orderId) => {
+    try {
+      setPayingOrderId(orderId);
+      const paymentData = await paymentService.createVNPayPayment(orderId);
+      if (paymentData?.paymentUrl) {
+        window.location.href = paymentData.paymentUrl;
+      } else {
+        alert("Không tạo được đường dẫn thanh toán VNPay.");
+      }
+    } catch (error) {
+      console.error("Thanh toán VNPay thất bại:", error);
+      alert(error?.response?.data?.message || "Không thể tạo thanh toán VNPay cho đơn hàng này.");
+    } finally {
+      setPayingOrderId(null);
+    }
+  };
+
   const renderStatusBadge = (status) => {
     switch (status) {
       case 'CANCELLED':
         return <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-bold">Đã hủy</span>;
-      case 'PENGDING':
       case 'PENDING':
         return <span className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-bold">Đang chờ xử lý</span>;
+      case 'CONFIRMED':
+        return <span className="px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-bold">Đã xác nhận</span>;
+      case 'SHIPPING':
+        return <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-bold">Đang giao hàng</span>;
       case 'COMPLETED':
         return <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-bold">Hoàn thành</span>;
       default:
@@ -182,12 +204,21 @@ export default function Orders() {
                 </div>
 
                 {(order.status === 'PENGDING' || order.status === 'PENDING') && (
-                  <button
-                    onClick={() => handleCancelOrder(order.id)}
-                    className="px-4 py-1.5 border border-red-500 text-red-600 hover:bg-red-50 rounded text-xs font-semibold transition"
-                  >
-                    Hủy đơn hàng
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handlePayWithVNPay(order.id)}
+                      disabled={payingOrderId === order.id}
+                      className="px-4 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded text-xs font-semibold transition disabled:opacity-50"
+                    >
+                      {payingOrderId === order.id ? 'Đang chuyển hướng...' : 'Thanh toán VNPay'}
+                    </button>
+                    <button
+                      onClick={() => handleCancelOrder(order.id)}
+                      className="px-4 py-1.5 border border-red-500 text-red-600 hover:bg-red-50 rounded text-xs font-semibold transition"
+                    >
+                      Hủy đơn hàng
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

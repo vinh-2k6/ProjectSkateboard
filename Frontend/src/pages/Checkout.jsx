@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { cartService } from '../services/cartService';
 import { orderService } from '../services/orderService';
+import { paymentService } from '../services/paymentService';
 
 export default function Checkout() {
   const [cart, setCart] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('VNPAY');
   const navigate = useNavigate();
 
   const userId = localStorage.getItem('userId');
@@ -51,13 +53,28 @@ export default function Checkout() {
         };
       });
 
-      await orderService.createOrder({
+      const orderResponse = await orderService.createOrder({
         userId: Number(userId),
         items: itemsPayload
       });
 
       for (const item of cart.items) {
         await cartService.deleteCartItem(userId, item.id);
+      }
+
+      const createdOrderId = orderResponse?.data?.id || orderResponse?.id;
+
+      if (paymentMethod === 'VNPAY' && createdOrderId) {
+        try {
+          const paymentData = await paymentService.createVNPayPayment(createdOrderId);
+          if (paymentData?.paymentUrl) {
+            window.location.href = paymentData.paymentUrl;
+            return;
+          }
+        } catch (paymentError) {
+          console.error("Không thể tạo thanh toán VNPay:", paymentError);
+          alert("Đơn hàng đã được tạo nhưng chưa thể chuyển sang VNPay. Bạn có thể thanh toán lại trong mục Đơn hàng.");
+        }
       }
 
       navigate('/orders');
@@ -112,8 +129,56 @@ export default function Checkout() {
         <div className="bg-gray-50 p-6 border rounded-lg flex flex-col justify-between">
           <div>
             <h2 className="text-lg font-bold mb-4">Phương thức thanh toán</h2>
-            <div className="p-3 border rounded bg-white font-medium text-sm text-gray-700 mb-4">
-              💵 Thanh toán khi nhận hàng (COD)
+            <div className="space-y-3 mb-6">
+              <label
+                className={`flex items-start gap-3 p-3.5 border rounded-lg cursor-pointer transition ${
+                  paymentMethod === 'VNPAY'
+                    ? 'border-blue-600 bg-blue-50/60 ring-1 ring-blue-600'
+                    : 'bg-white border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="VNPAY"
+                  checked={paymentMethod === 'VNPAY'}
+                  onChange={() => setPaymentMethod('VNPAY')}
+                  className="mt-1"
+                />
+                <div>
+                  <p className="font-semibold text-sm text-gray-900">
+                    Thanh toán trực tuyến VNPay
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Thẻ ATM nội địa, QR Pay, Visa / Mastercard qua cổng VNPay
+                  </p>
+                </div>
+              </label>
+
+              <label
+                className={`flex items-start gap-3 p-3.5 border rounded-lg cursor-pointer transition ${
+                  paymentMethod === 'COD'
+                    ? 'border-black bg-white ring-1 ring-black'
+                    : 'bg-white border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="COD"
+                  checked={paymentMethod === 'COD'}
+                  onChange={() => setPaymentMethod('COD')}
+                  className="mt-1"
+                />
+                <div>
+                  <p className="font-semibold text-sm text-gray-900">
+                    Thanh toán khi nhận hàng (COD)
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Trả tiền mặt trực tiếp cho nhân viên giao hàng
+                  </p>
+                </div>
+              </label>
             </div>
           </div>
 
@@ -122,7 +187,11 @@ export default function Checkout() {
             disabled={submitting}
             className="w-full bg-black text-white py-3.5 rounded-lg font-bold hover:bg-gray-800 transition disabled:opacity-50"
           >
-            {submitting ? 'Đang xử lý...' : 'Xác Nhận Đặt Hàng'}
+            {submitting
+              ? 'Đang xử lý...'
+              : paymentMethod === 'VNPAY'
+                ? 'Đặt Hàng & Thanh Toán VNPay'
+                : 'Xác Nhận Đặt Hàng'}
           </button>
         </div>
       </div>

@@ -74,6 +74,8 @@ public class SecurityConfig {
                         "/api/v1/auth/google",
                         "/api/v1/auth/forgot-password",
                         "/api/v1/auth/reset-password",
+                        "/api/v1/payment/vnpay/return",
+                        "/api/v1/payment/vnpay/ipn",
                         "/ws/**",
                         "/swagger-ui/**",
                 "/swagger-ui.html",
@@ -93,7 +95,8 @@ public class SecurityConfig {
                         "/api/v1/users/{userId}/cart/**",
                         "/api/v1/orders/**",
                         "/api/v1/my-orders",
-                        "/api/v1/chat"
+                        "/api/v1/chat",
+                        "/api/v1/payment/vnpay/create/**"
                 ).hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/{id}").hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/users/{id}").hasAnyRole("USER", "ADMIN")

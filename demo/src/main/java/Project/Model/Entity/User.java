@@ -30,7 +30,7 @@ import lombok.Setter;
 public class User {
     @Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-    private int id; 
+    private Integer id; 
 
     @NotBlank(message = "name không được để trống")
     private String name;
