@@ -17,6 +17,7 @@ import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import Orders from './pages/Orders';
 import PaymentResult from './pages/PaymentResult';
+import Admin from './pages/Admin';
 import Chatbot from "./components/Chatbot";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
@@ -77,6 +78,11 @@ function App() {
                 <Route 
                     path="/payment/result" 
                     element={<PaymentResult />} 
+                />
+
+                <Route
+                    path="/admin"
+                    element={<Admin />}
                 />
 
                 <Route

@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { orderService } from '../services/orderService';
 import { paymentService } from '../services/paymentService';
-import { Client } from "@stomp/stompjs";
+import { Client } from '@stomp/stompjs';
 
 export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [payingOrderId, setPayingOrderId] = useState(null);
+  const [confirmingOrderId, setConfirmingOrderId] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const navigate = useNavigate();
 
@@ -24,92 +25,72 @@ export default function Orders() {
       const data = await orderService.getOrders();
       setOrders(data || []);
     } catch (error) {
-      console.error("Lỗi khi tải danh sách đơn hàng:", error);
+      console.error('Lỗi khi tải danh sách đơn hàng:', error);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    fetchOrders();
 
-    // 1. Lấy danh sách Order ban đầu
-      fetchOrders();
+    const client = new Client({
+      brokerURL: 'ws://localhost:8090/ws',
 
-      // 2. Tạo WebSocket client
-      const client = new Client({
-          brokerURL: "ws://localhost:8090/ws",
+      onConnect: () => {
+        const user = JSON.parse(localStorage.getItem('user'));
+        const userId = user?.id;
 
-          onConnect: () => {
+        client.subscribe(`/topic/orders/user/${userId}`, (message) => {
+          const event = JSON.parse(message.body);
+          const updatedOrder = event.data;
 
-              console.log("WebSocket connected");
-
-              // 3. Lấy user hiện tại
-              const user = JSON.parse(
-                  localStorage.getItem("user")
-              );
-
-              const userId = user?.id;
-
-              console.log("Subscribe user:", userId);
-
-              // 4. Subscribe topic riêng của user
-              
-            client.subscribe(
-                `/topic/orders/user/${userId}`,
-                (message) => {
-                    const event = JSON.parse(message.body);
-
-                    console.log("Order event:", event);
-
-                    // Lấy đơn hàng từ trường data của event
-                    const updatedOrder = event.data;
-
-                    if (event.type === "UPDATE" && updatedOrder) {
-                        setOrders(prevOrders =>
-                            prevOrders.map(order =>
-                                order.id === updatedOrder.id
-                                    ? updatedOrder
-                                    : order
-                            )
-                        );
-                    }
-                }
+          if (event.type === 'UPDATE' && updatedOrder) {
+            setOrders((prevOrders) =>
+              prevOrders.map((order) => (order.id === updatedOrder.id ? updatedOrder : order))
             );
-          },
-
-          onStompError: (frame) => {
-              console.error(
-                  "STOMP error:",
-                  frame
-              );
-          },
-
-          onWebSocketError: (error) => {
-              console.error(
-                  "WebSocket error:",
-                  error
-              );
           }
-      });
+        });
+      },
 
-      // 6. Kết nối
-      client.activate();
+      onStompError: (frame) => {
+        console.error('STOMP error:', frame);
+      },
 
-      // 7. Cleanup khi rời trang
-      return () => {
-          client.deactivate();
-      };
+      onWebSocketError: (error) => {
+        console.error('WebSocket error:', error);
+      }
+    });
 
+    client.activate();
+
+    return () => {
+      client.deactivate();
+    };
   }, []);
 
   const handleCancelOrder = async (orderId) => {
-    if (!window.confirm("Bạn có chắc muốn hủy đơn hàng này?")) return;
+    if (!window.confirm('Bạn có chắc muốn hủy đơn hàng này?')) return;
     try {
       await orderService.cancelOrder(orderId);
-      fetchOrders(); // Tải lại danh sách sau khi hủy thành công
+      fetchOrders();
     } catch (error) {
-      console.error("Hủy đơn hàng thất bại:", error);
-      alert("Không thể hủy đơn hàng này.");
+      console.error('Hủy đơn hàng thất bại:', error);
+      alert(error?.response?.data?.message || 'Không thể hủy đơn hàng này.');
+    }
+  };
+
+  const handleConfirmReceived = async (orderId) => {
+    if (!window.confirm('Xác nhận bạn đã nhận được đầy đủ hàng?')) return;
+    try {
+      setConfirmingOrderId(orderId);
+      await orderService.completeOrder(orderId);
+      fetchOrders();
+    } catch (error) {
+      console.error('Xác nhận nhận hàng thất bại:', error);
+      alert(error?.response?.data?.message || 'Không thể xác nhận hoàn thành đơn hàng.');
+    } finally {
+      setConfirmingOrderId(null);
     }
   };
 
@@ -120,11 +101,11 @@ export default function Orders() {
       if (paymentData?.paymentUrl) {
         window.location.href = paymentData.paymentUrl;
       } else {
-        alert("Không tạo được đường dẫn thanh toán VNPay.");
+        alert('Không tạo được đường dẫn thanh toán VNPay.');
       }
     } catch (error) {
-      console.error("Thanh toán VNPay thất bại:", error);
-      alert(error?.response?.data?.message || "Không thể tạo thanh toán VNPay cho đơn hàng này.");
+      console.error('Thanh toán VNPay thất bại:', error);
+      alert(error?.response?.data?.message || 'Không thể tạo thanh toán VNPay cho đơn hàng này.');
     } finally {
       setPayingOrderId(null);
     }
@@ -171,7 +152,7 @@ export default function Orders() {
             <div key={order.id} className="border rounded-lg bg-white overflow-hidden shadow-sm">
               {/* Header của Đơn hàng */}
               <div className="bg-gray-50 p-4 border-b flex flex-wrap justify-between items-center gap-2">
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="font-bold text-gray-900">Mã đơn: #{order.id}</span>
                   {order.paymentMethod && (
                     <span className="px-2 py-0.5 rounded text-xs font-semibold bg-gray-200 text-gray-700">
@@ -184,6 +165,15 @@ export default function Orders() {
                 </div>
                 <div>{renderStatusBadge(order.status)}</div>
               </div>
+
+              {/* Thông tin giao hàng */}
+              {(order.receiverName || order.shippingAddress) && (
+                <div className="px-4 py-3 bg-slate-50/70 border-b text-xs text-gray-600">
+                  <span className="font-semibold text-gray-800">Người nhận:</span>{' '}
+                  {order.receiverName} {order.receiverPhone ? `(${order.receiverPhone})` : ''}
+                  {order.shippingAddress && ` — ${order.shippingAddress}`}
+                </div>
+              )}
 
               {/* Danh sách items trong Đơn hàng */}
               <div className="p-4 divide-y">
@@ -234,33 +224,45 @@ export default function Orders() {
                   })()}
                 </div>
 
-                {(order.status === 'PENGDING' || order.status === 'PENDING') && (() => {
-                  const isVNPayExpired =
-                    order.paymentMethod === 'VNPAY' &&
-                    order.expiresAt &&
-                    new Date(order.expiresAt).getTime() <= nowMs;
-                  const canPayVNPay = order.paymentMethod !== 'COD' && !isVNPayExpired;
+                <div className="flex items-center gap-2">
+                  {(order.status === 'PENGDING' || order.status === 'PENDING') && (() => {
+                    const isVNPayExpired =
+                      order.paymentMethod === 'VNPAY' &&
+                      order.expiresAt &&
+                      new Date(order.expiresAt).getTime() <= nowMs;
+                    const canPayVNPay = order.paymentMethod !== 'COD' && !isVNPayExpired;
 
-                  return (
-                    <div className="flex items-center gap-2">
-                      {canPayVNPay && (
+                    return (
+                      <>
+                        {canPayVNPay && (
+                          <button
+                            onClick={() => handlePayWithVNPay(order.id)}
+                            disabled={payingOrderId === order.id}
+                            className="px-4 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded text-xs font-semibold transition disabled:opacity-50"
+                          >
+                            {payingOrderId === order.id ? 'Đang chuyển hướng...' : 'Thanh toán VNPay'}
+                          </button>
+                        )}
                         <button
-                          onClick={() => handlePayWithVNPay(order.id)}
-                          disabled={payingOrderId === order.id}
-                          className="px-4 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded text-xs font-semibold transition disabled:opacity-50"
+                          onClick={() => handleCancelOrder(order.id)}
+                          className="px-4 py-1.5 border border-red-500 text-red-600 hover:bg-red-50 rounded text-xs font-semibold transition"
                         >
-                          {payingOrderId === order.id ? 'Đang chuyển hướng...' : 'Thanh toán VNPay'}
+                          Hủy đơn hàng
                         </button>
-                      )}
-                      <button
-                        onClick={() => handleCancelOrder(order.id)}
-                        className="px-4 py-1.5 border border-red-500 text-red-600 hover:bg-red-50 rounded text-xs font-semibold transition"
-                      >
-                        Hủy đơn hàng
-                      </button>
-                    </div>
-                  );
-                })()}
+                      </>
+                    );
+                  })()}
+
+                  {order.status === 'SHIPPING' && (
+                    <button
+                      onClick={() => handleConfirmReceived(order.id)}
+                      disabled={confirmingOrderId === order.id}
+                      className="px-4 py-1.5 bg-green-600 text-white hover:bg-green-700 rounded text-xs font-semibold transition disabled:opacity-50"
+                    >
+                      {confirmingOrderId === order.id ? 'Đang xác nhận...' : 'Đã nhận được hàng'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))}

@@ -69,6 +69,10 @@ public class OrderService {
                 .paymentMethod(order.getPaymentMethod())
                 .createdAt(order.getCreatedAt())
                 .expiresAt(order.getExpiresAt())
+                .shippedAt(order.getShippedAt())
+                .receiverName(order.getReceiverName())
+                .receiverPhone(order.getReceiverPhone())
+                .shippingAddress(order.getShippingAddress())
                 .orderItems(orderItems)
                 .build();
     }
@@ -92,6 +96,9 @@ public class OrderService {
         order.setExpiresAt("VNPAY".equals(paymentMethod)
                 ? now.plus(VNPAY_PAYMENT_TIMEOUT_MINUTES, ChronoUnit.MINUTES)
                 : null);
+        order.setReceiverName(request.getReceiverName());
+        order.setReceiverPhone(request.getReceiverPhone());
+        order.setShippingAddress(request.getShippingAddress());
 
         int totalPrice = 0;
 
@@ -180,6 +187,19 @@ public class OrderService {
         );
     }
 
+    public List<OrderResponseDTO> fetchOrdersForAdmin() {
+
+        List<OrderResponseDTO> orderResponseDTO = this.orderRepository
+                .findAll()
+                .stream()
+                .map(order -> {
+                    return convertOrderToDTO(order);
+                })
+                .collect(Collectors.toList());
+
+        return orderResponseDTO;
+    }
+
     public List<OrderResponseDTO> fetchOrders(int userId) {
 
         List<OrderResponseDTO> orderResponseDTO = this.orderRepository
@@ -191,6 +211,18 @@ public class OrderService {
                 .collect(Collectors.toList());
 
         return orderResponseDTO;
+    }
+
+    public List<OrderResponseDTO> fetchAllOrders(String status) {
+        List<Order> orders;
+        if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.trim())) {
+            orders = this.orderRepository.findAllByOrderByCreatedAtDesc();
+        } else {
+            orders = this.orderRepository.findByStatusOrderByCreatedAtDesc(status.trim().toUpperCase());
+        }
+        return orders.stream()
+                .map(this::convertOrderToDTO)
+                .collect(Collectors.toList());
     }
 
     public OrderResponseDTO fetchOrderById(int id) {
@@ -224,11 +256,19 @@ public class OrderService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Không có đơn hàng"));
 
-        // Chỉ hoàn kho khi chuyển sang CANCELLED lần đầu
-        if("CANCELLED".equals(status)) {
+        String normalizedStatus = status == null ? "" : status.trim().toUpperCase();
+
+        // Chặn hủy đơn khi đang giao hàng hoặc đã hoàn thành
+        if ("CANCELLED".equals(normalizedStatus)) {
+            if ("SHIPPING".equals(order.getStatus()) || "COMPLETED".equals(order.getStatus())) {
+                throw new IllegalArgumentException(
+                        "Không thể hủy đơn hàng đang giao hàng hoặc đã hoàn thành");
+            }
+
+            // Chỉ hoàn kho khi chuyển sang CANCELLED lần đầu
             int updated = this.orderRepository.cancelOrderIfNotCancelled(id);
 
-            if(updated == 0) {
+            if (updated == 0) {
                 OrderResponseDTO response = convertOrderToDTO(order);
                 response.setStatus("CANCELLED");
                 return response;
@@ -240,11 +280,58 @@ public class OrderService {
             return orderResponseDTO;
         }
 
-        order.setStatus(status);
+        if ("SHIPPING".equals(normalizedStatus)) {
+            if ("CANCELLED".equals(order.getStatus()) || "COMPLETED".equals(order.getStatus())) {
+                throw new IllegalArgumentException(
+                        "Không thể chuyển đơn hàng đã hủy hoặc đã hoàn thành sang SHIPPING");
+            }
+            if (order.getShippedAt() == null) {
+                order.setShippedAt(Instant.now());
+            }
+        }
+
+        order.setStatus(normalizedStatus);
 
         return convertOrderToDTO(
                 orderRepository.save(order)
         );
+    }
+
+    @Transactional
+    public OrderResponseDTO completeOrderByCustomer(int orderId, int userId) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không có đơn hàng"));
+
+        if (order.getUser() == null || !order.getUser().getId().equals(userId)) {
+            throw new IllegalArgumentException("Bạn không có quyền xác nhận đơn hàng này");
+        }
+
+        if (!"SHIPPING".equals(order.getStatus())) {
+            throw new IllegalArgumentException("Chỉ có thể xác nhận đã nhận hàng khi đơn đang ở trạng thái SHIPPING");
+        }
+
+        order.setStatus("COMPLETED");
+        return convertOrderToDTO(orderRepository.save(order));
+    }
+
+    /**
+     * Atomically completes a SHIPPING order after the auto-complete window without customer confirmation.
+     */
+    @Transactional
+    public Optional<OrderResponseDTO> autoCompleteShippingOrder(int orderId, Instant cutoff) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+        if (order == null || !"SHIPPING".equals(order.getStatus())) {
+            return Optional.empty();
+        }
+
+        Instant shippedAnchor = order.getShippedAt() != null ? order.getShippedAt() : order.getCreatedAt();
+        if (shippedAnchor == null || shippedAnchor.isAfter(cutoff)) {
+            return Optional.empty();
+        }
+
+        order.setStatus("COMPLETED");
+        Order savedOrder = orderRepository.save(order);
+        return Optional.of(convertOrderToDTO(savedOrder));
     }
 
     /**

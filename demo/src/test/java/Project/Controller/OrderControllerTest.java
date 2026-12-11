@@ -80,6 +80,19 @@ class OrderControllerTest {
                 .getTokenValue();
     }
 
+    private String adminToken() {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(3600))
+                .subject("admin@gmail.com")
+                .claim("id", 1)
+                .claim("scope", "ROLE_ADMIN")
+                .build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
+    }
+
     @Test
     void orderEndpoints_shouldHandleCreateFetchAndUpdateWithWebSocket() throws Exception {
         OrderResponseDTO orderDto = OrderResponseDTO.builder()
@@ -127,6 +140,45 @@ class OrderControllerTest {
                         .param("status", "CANCELLED"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+
+        verify(messagingTemplate).convertAndSend(eq("/topic/orders/user/5"), any(OrderWebSocketEvent.class));
+    }
+
+    @Test
+    void getAllOrders_shouldAllowAdminAndForbidUser() throws Exception {
+        OrderResponseDTO orderDto = OrderResponseDTO.builder()
+                .id(100)
+                .totalPrice(2000000)
+                .status("PENDING")
+                .orderItems(List.of())
+                .build();
+        when(orderService.fetchAllOrders(null)).thenReturn(List.of(orderDto));
+
+        mockMvc.perform(get("/api/v1/orders")
+                        .header("Authorization", "Bearer " + userToken()))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/orders")
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(100));
+    }
+
+    @Test
+    void completeOrder_shouldAllowCustomerConfirmReceiptWithWebSocket() throws Exception {
+        OrderResponseDTO completedDto = OrderResponseDTO.builder()
+                .id(100)
+                .totalPrice(2000000)
+                .status("COMPLETED")
+                .orderItems(List.of())
+                .build();
+
+        when(orderService.completeOrderByCustomer(100, 5)).thenReturn(completedDto);
+
+        mockMvc.perform(patch("/api/v1/orders/100/complete")
+                        .header("Authorization", "Bearer " + userToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("COMPLETED"));
 
         verify(messagingTemplate).convertAndSend(eq("/topic/orders/user/5"), any(OrderWebSocketEvent.class));
     }

@@ -616,4 +616,61 @@ class OrderServiceTest {
         assertTrue(result.isEmpty());
         verify(orderRepository, never()).save(any(Order.class));
     }
+
+    @Test
+    void updateOrderStatus_shouldRejectCancelWhenOrderIsShippingOrCompleted() {
+        order.setStatus("SHIPPING");
+        when(orderRepository.findById(100)).thenReturn(Optional.of(order));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> orderService.updateOrderStatus(100, "CANCELLED")
+        );
+
+        order.setStatus("COMPLETED");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> orderService.updateOrderStatus(100, "CANCELLED")
+        );
+
+        verify(orderRepository, never()).cancelOrderIfNotCancelled(anyInt());
+    }
+
+    @Test
+    void completeOrderByCustomer_shouldCompleteWhenOwnerAndShipping() {
+        order.setStatus("SHIPPING");
+        when(orderRepository.findByIdForUpdate(100)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponseDTO result = orderService.completeOrderByCustomer(100, 1);
+
+        assertEquals("COMPLETED", result.getStatus());
+        verify(orderRepository).save(order);
+    }
+
+    @Test
+    void completeOrderByCustomer_shouldRejectWhenNotOwnerOrNotShipping() {
+        order.setStatus("SHIPPING");
+        when(orderRepository.findByIdForUpdate(100)).thenReturn(Optional.of(order));
+
+        assertThrows(IllegalArgumentException.class, () -> orderService.completeOrderByCustomer(100, 999));
+
+        order.setStatus("PENDING");
+        assertThrows(IllegalArgumentException.class, () -> orderService.completeOrderByCustomer(100, 1));
+    }
+
+    @Test
+    void autoCompleteShippingOrder_shouldCompleteWhenPastCutoff() {
+        Instant now = Instant.now();
+        order.setStatus("SHIPPING");
+        order.setShippedAt(now.minus(6, ChronoUnit.DAYS));
+
+        when(orderRepository.findByIdForUpdate(100)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Optional<OrderResponseDTO> result = orderService.autoCompleteShippingOrder(100, now.minus(5, ChronoUnit.DAYS));
+
+        assertTrue(result.isPresent());
+        assertEquals("COMPLETED", result.get().getStatus());
+    }
 }

@@ -40,6 +40,14 @@ public class Order {
 
     private Instant expiresAt;
 
+    private Instant shippedAt;
+
+    private String receiverName;
+
+    private String receiverPhone;
+
+    private String shippingAddress;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User user;

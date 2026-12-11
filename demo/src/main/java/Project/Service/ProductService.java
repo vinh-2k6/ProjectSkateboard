@@ -196,6 +196,7 @@ public class ProductService {
         productInDB.setDescription(updateProduct.getDescription());
         productInDB.setPrice(updateProduct.getPrice());
         productInDB.setQuantity(updateProduct.getQuantity());
+        productInDB.setImage(updateProduct.getImage());
         Brand brand = this.brandRepository.findById(updateProduct.getBrandId())
                             .orElseThrow(() -> new ResourceNotFoundException("Khong co brand"));
 

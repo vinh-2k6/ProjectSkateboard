@@ -37,5 +37,11 @@ export const orderService = {
       }
     });
     return response.data?.data || response.data;
+  },
+
+  // PATCH /orders/{id}/complete
+  completeOrder: async (id) => {
+    const response = await api.patch(`/orders/${id}/complete`);
+    return response.data?.data || response.data;
   }
 };

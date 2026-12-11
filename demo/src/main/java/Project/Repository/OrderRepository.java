@@ -52,7 +52,19 @@ public interface OrderRepository extends JpaRepository<Order, Integer> {
         UPDATE Order o
         SET o.status = 'CANCELLED'
         WHERE o.id = :id
-        AND o.status <> 'CANCELLED'
+        AND o.status NOT IN ('CANCELLED', 'SHIPPING', 'COMPLETED')
     """)
     int cancelOrderIfNotCancelled(@Param("id") int id);
+
+    @Query("""
+        SELECT o.id
+        FROM Order o
+        WHERE o.status = 'SHIPPING'
+        AND COALESCE(o.shippedAt, o.createdAt) <= :cutoff
+    """)
+    List<Integer> findShippingOrderIdsReadyForAutoComplete(@Param("cutoff") Instant cutoff);
+
+    List<Order> findAllByOrderByCreatedAtDesc();
+
+    List<Order> findByStatusOrderByCreatedAtDesc(String status);
 }

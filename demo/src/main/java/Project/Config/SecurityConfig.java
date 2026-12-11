@@ -88,6 +88,9 @@ public class SecurityConfig {
                         "/api/v1/categories/**"
                 ).permitAll()
 
+                // Admin-only order endpoint (must come before /api/v1/orders/**)
+                .requestMatchers(HttpMethod.GET, "/api/v1/orders").hasRole("ADMIN")
+
                 // User & Admin endpoints (specific sub-paths before generic /users/{id} or /products/{id})
                 .requestMatchers(
                         "/api/v1/auth/account",

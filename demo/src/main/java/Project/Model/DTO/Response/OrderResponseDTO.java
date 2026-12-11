@@ -27,5 +27,13 @@ public class OrderResponseDTO {
 
     private Instant expiresAt;
 
+    private Instant shippedAt;
+
+    private String receiverName;
+
+    private String receiverPhone;
+
+    private String shippingAddress;
+
     private List<OrderItemResponseDTO> orderItems;
 }

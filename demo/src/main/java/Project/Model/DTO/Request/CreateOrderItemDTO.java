@@ -16,4 +16,7 @@ import lombok.Setter;
 public class CreateOrderItemDTO {
     private List<OrderItemRequestDTO> items;
     private String paymentMethod;
+    private String receiverName;
+    private String receiverPhone;
+    private String shippingAddress;
 }

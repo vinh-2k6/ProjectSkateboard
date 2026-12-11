@@ -27,10 +27,13 @@ function Navbar() {
     }
 
     let user = null;
+    let isAdmin = false;
 
     if (accessToken) {
         try {
             const decoded = jwtDecode(accessToken);
+            const scope = String(decoded?.scope || "").toUpperCase();
+            isAdmin = scope.includes("ROLE_ADMIN") || scope.split(/\s+/).includes("ADMIN");
             user = {
                 id: decoded.id ?? savedUser?.id,
                 email: decoded.sub || savedUser?.email || savedUser?.username,
@@ -61,6 +64,7 @@ function Navbar() {
                     <Link to="/products">Products</Link>
                     {/* Thêm link Orders ở đây nếu người dùng đã đăng nhập */}
                     {accessToken && <Link to="/orders">My Orders</Link>}
+                    {isAdmin && <Link to="/admin">Admin</Link>}
                 </div>
 
                 <div className="nav-right">
