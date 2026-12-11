@@ -55,6 +55,7 @@ export default function Checkout() {
 
       const orderResponse = await orderService.createOrder({
         userId: Number(userId),
+        paymentMethod,
         items: itemsPayload
       });
 

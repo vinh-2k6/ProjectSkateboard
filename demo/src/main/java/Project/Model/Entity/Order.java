@@ -34,7 +34,11 @@ public class Order {
 
     private String status;
 
+    private String paymentMethod;
+
     private Instant createdAt;
+
+    private Instant expiresAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")

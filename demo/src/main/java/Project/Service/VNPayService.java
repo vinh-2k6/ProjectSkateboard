@@ -3,9 +3,11 @@ package Project.Service;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.HexFormat;
@@ -37,9 +39,20 @@ public class VNPayService {
 
         Map<String, String> params = new TreeMap<>();
 
-        LocalDateTime now = payment.getCreatedAt() != null
-                ? LocalDateTime.ofInstant(payment.getCreatedAt(), VIETNAM_ZONE)
-                : LocalDateTime.now(VIETNAM_ZONE);
+        Instant createdInstant = payment.getCreatedAt() != null
+                ? payment.getCreatedAt()
+                : Instant.now();
+        LocalDateTime now = LocalDateTime.ofInstant(createdInstant, VIETNAM_ZONE);
+
+        Instant defaultExpireInstant = createdInstant.plus(15, ChronoUnit.MINUTES);
+        Instant orderExpiresAt = payment.getOrder() != null ? payment.getOrder().getExpiresAt() : null;
+        Instant effectiveExpireInstant = (orderExpiresAt != null && orderExpiresAt.isBefore(defaultExpireInstant))
+                ? orderExpiresAt
+                : defaultExpireInstant;
+        if (!effectiveExpireInstant.isAfter(createdInstant)) {
+            effectiveExpireInstant = defaultExpireInstant;
+        }
+        LocalDateTime expireDateTime = LocalDateTime.ofInstant(effectiveExpireInstant, VIETNAM_ZONE);
 
         params.put("vnp_Version", "2.1.0");
         params.put("vnp_Command", "pay");
@@ -63,7 +76,7 @@ public class VNPayService {
         params.put("vnp_CreateDate", now.format(DATE_FORMAT));
 
         params.put("vnp_ExpireDate",
-                now.plusMinutes(15).format(DATE_FORMAT));
+                expireDateTime.format(DATE_FORMAT));
 
         // Tạo chuỗi dữ liệu đã encode để ký
         String hashData = buildQueryString(params);

@@ -1,8 +1,11 @@
 package Project.Service;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.security.core.Authentication;
@@ -31,6 +34,8 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class OrderService {
+
+    public static final long VNPAY_PAYMENT_TIMEOUT_MINUTES = 15L;
 
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
@@ -61,7 +66,9 @@ public class OrderService {
                 .id(order.getId())
                 .totalPrice(order.getTotalPrice())
                 .status(order.getStatus())
+                .paymentMethod(order.getPaymentMethod())
                 .createdAt(order.getCreatedAt())
+                .expiresAt(order.getExpiresAt())
                 .orderItems(orderItems)
                 .build();
     }
@@ -74,16 +81,28 @@ public class OrderService {
             );
         }
 
+        String paymentMethod = normalizePaymentMethod(request.getPaymentMethod());
+        Instant now = Instant.now();
+
         Order order = new Order();
 
         order.setStatus("PENDING");
-        order.setCreatedAt(Instant.now());
+        order.setPaymentMethod(paymentMethod);
+        order.setCreatedAt(now);
+        order.setExpiresAt("VNPAY".equals(paymentMethod)
+                ? now.plus(VNPAY_PAYMENT_TIMEOUT_MINUTES, ChronoUnit.MINUTES)
+                : null);
 
         int totalPrice = 0;
 
         List<OrderItem> orderItems = new ArrayList<>();
 
-        for(OrderItemRequestDTO itemRequest : request.getItems()) {
+        // Sort items deterministically by (productId, size) so concurrent multi-item orders lock rows in the same order and avoid deadlocks.
+        List<OrderItemRequestDTO> sortedItems = new ArrayList<>(request.getItems());
+        sortedItems.sort(Comparator.comparingInt(OrderItemRequestDTO::getProduct_Id)
+                .thenComparingInt(OrderItemRequestDTO::getSize));
+
+        for(OrderItemRequestDTO itemRequest : sortedItems) {
 
             // 1. Kiểm tra số lượng đặt mua
             int quantity = itemRequest.getQuantity();
@@ -215,36 +234,7 @@ public class OrderService {
                 return response;
             }
 
-            for (OrderItem item : order.getOrderItems()) {
-
-                Product product = item.getProduct();
-
-                // Tìm lại size tương ứng
-                ProductSize matchedSize = null;
-
-                if(product.getSizes() != null) {
-                    for(ProductSize ps : product.getSizes()) {
-
-                        if(ps.getSize().equals(item.getSize())) {
-                            matchedSize = ps;
-                            break;
-                        }
-                    }
-                }
-
-                if(matchedSize != null && matchedSize.getQuantity() != null) {
-                    int sizeUpdated = this.productSizeRepository.restoreSizeQuantity(product.getId(), item.getSize(), item.getQuantity());
-                    if(sizeUpdated == 0) {
-                        throw new IllegalArgumentException("Không tìm thấy size để hoàn kho");
-                    }
-                }
-
-                // Hoàn lại tổng số lượng sản phẩm
-                int productUpdated = this.productRepository.restoreProductQuantity(product.getId(), item.getQuantity());
-                if(productUpdated == 0) {
-                    throw new IllegalArgumentException("Không tìm thấy sản phẩm để hoàn kho");
-                }
-            }
+            restoreOrderStock(order);
             OrderResponseDTO orderResponseDTO = convertOrderToDTO(order);
             orderResponseDTO.setStatus("CANCELLED");
             return orderResponseDTO;
@@ -255,6 +245,75 @@ public class OrderService {
         return convertOrderToDTO(
                 orderRepository.save(order)
         );
+    }
+
+    /**
+     * Atomically cancels an expired PENDING VNPay order under a row lock and restores its reserved inventory.
+     * Returns empty if the order was already confirmed, cancelled, or not yet past the cutoff.
+     */
+    @Transactional
+    public Optional<OrderResponseDTO> expirePendingVNPayOrder(int orderId, Instant cutoff) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+        if(order == null) {
+            return Optional.empty();
+        }
+        if(!"PENDING".equals(order.getStatus()) || !"VNPAY".equalsIgnoreCase(order.getPaymentMethod())) {
+            return Optional.empty();
+        }
+        if(order.getExpiresAt() == null || order.getExpiresAt().isAfter(cutoff)) {
+            return Optional.empty();
+        }
+
+        order.setStatus("CANCELLED");
+        Order savedOrder = orderRepository.save(order);
+        restoreOrderStock(savedOrder);
+
+        return Optional.of(convertOrderToDTO(savedOrder));
+    }
+
+    private String normalizePaymentMethod(String rawPaymentMethod) {
+        if(rawPaymentMethod == null || rawPaymentMethod.isBlank()) {
+            return "COD";
+        }
+        String normalized = rawPaymentMethod.trim().toUpperCase();
+        if(!"COD".equals(normalized) && !"VNPAY".equals(normalized)) {
+            throw new IllegalArgumentException("Phương thức thanh toán không hợp lệ: " + rawPaymentMethod);
+        }
+        return normalized;
+    }
+
+    private void restoreOrderStock(Order order) {
+        if(order.getOrderItems() == null) {
+            return;
+        }
+
+        for(OrderItem item : order.getOrderItems()) {
+            Product product = item.getProduct();
+
+            ProductSize matchedSize = null;
+            if (product.getSizes() != null) {
+                for (ProductSize ps : product.getSizes()) {
+                    if (ps.getSize().equals(item.getSize())) {
+                        matchedSize = ps;
+                        break;
+                    }
+                }
+            }
+
+            if(matchedSize != null && matchedSize.getQuantity() != null) {
+                int sizeUpdated = this.productSizeRepository.restoreSizeQuantity(
+                        product.getId(), item.getSize(), item.getQuantity());
+                if (sizeUpdated == 0) {
+                    throw new IllegalArgumentException("Không tìm thấy size để hoàn kho");
+                }
+            }
+
+            int productUpdated = this.productRepository.restoreProductQuantity(
+                    product.getId(), item.getQuantity());
+            if(productUpdated == 0) {
+                throw new IllegalArgumentException("Không tìm thấy sản phẩm để hoàn kho");
+            }
+        }
     }
 
     @Transactional 
@@ -271,7 +330,7 @@ public class OrderService {
         order.getOrderItems().clear();
 
         // Thêm các OrderItem mới
-        for (OrderItemRequestDTO itemRequest : updateOrderItem.getItems()) {
+        for(OrderItemRequestDTO itemRequest : updateOrderItem.getItems()) {
 
             Product product = this.productRepository
                     .findById(itemRequest.getProduct_Id())
@@ -279,20 +338,20 @@ public class OrderService {
                             new ResourceNotFoundException("Khong co product"));
 
             ProductSize matchedSize = null;
-            if (product.getSizes() != null) {
-                for (ProductSize ps : product.getSizes()) {
-                    if (ps.getSize().equals(itemRequest.getSize())) {
+            if(product.getSizes() != null) {
+                for(ProductSize ps : product.getSizes()) {
+                    if(ps.getSize().equals(itemRequest.getSize())) {
                         matchedSize = ps;
                         break;
                     }
                 }
             }
 
-            if (matchedSize == null) {
+            if(matchedSize == null) {
                 throw new ResourceNotFoundException("Size khong ton tai");
             }
 
-            if (matchedSize.getQuantity() != null && matchedSize.getQuantity() < itemRequest.getQuantity()) {
+            if(matchedSize.getQuantity() != null && matchedSize.getQuantity() < itemRequest.getQuantity()) {
                 throw new IllegalArgumentException("Số lượng tồn kho cho size " + itemRequest.getSize() + " không đủ");
             }
 

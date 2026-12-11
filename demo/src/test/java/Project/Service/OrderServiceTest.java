@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -521,5 +522,98 @@ class OrderServiceTest {
                 ResourceNotFoundException.class,
                 () -> orderService.getUserIdByOrderId(999)
         );
+    }
+
+    @Test
+    void createOrder_shouldSetVNPayPaymentMethodAnd15MinuteExpiry() {
+        CreateOrderItemDTO request = createOrderRequest();
+        request.setPaymentMethod("vnpay");
+
+        setAuthenticatedUser("test@gmail.com");
+
+        when(productRepository.findById(10)).thenReturn(Optional.of(product));
+        when(productSizeRepository.deductSizeStock(10, 40, 2)).thenReturn(1);
+        when(productRepository.deductProductStock(10, 2)).thenReturn(1);
+        when(userRepository.findByEmail("test@gmail.com")).thenReturn(user);
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        OrderResponseDTO result = orderService.createOrder(request);
+
+        assertEquals("VNPAY", result.getPaymentMethod());
+        assertNotNull(result.getExpiresAt());
+        assertEquals(
+                result.getCreatedAt().plus(OrderService.VNPAY_PAYMENT_TIMEOUT_MINUTES, ChronoUnit.MINUTES),
+                result.getExpiresAt()
+        );
+    }
+
+    @Test
+    void createOrder_shouldDefaultToCodWithNoExpiry() {
+        CreateOrderItemDTO request = createOrderRequest();
+
+        setAuthenticatedUser("test@gmail.com");
+
+        when(productRepository.findById(10)).thenReturn(Optional.of(product));
+        when(productSizeRepository.deductSizeStock(10, 40, 2)).thenReturn(1);
+        when(productRepository.deductProductStock(10, 2)).thenReturn(1);
+        when(userRepository.findByEmail("test@gmail.com")).thenReturn(user);
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        OrderResponseDTO result = orderService.createOrder(request);
+
+        assertEquals("COD", result.getPaymentMethod());
+        assertNull(result.getExpiresAt());
+    }
+
+    @Test
+    void expirePendingVNPayOrder_shouldCancelAndRestoreStockWhenExpired() {
+        Instant now = Instant.now();
+        order.setPaymentMethod("VNPAY");
+        order.setStatus("PENDING");
+        order.setExpiresAt(now.minusSeconds(60));
+
+        when(orderRepository.findByIdForUpdate(100)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productSizeRepository.restoreSizeQuantity(10, 40, 2)).thenReturn(1);
+        when(productRepository.restoreProductQuantity(10, 2)).thenReturn(1);
+
+        Optional<OrderResponseDTO> result = orderService.expirePendingVNPayOrder(100, now);
+
+        assertTrue(result.isPresent());
+        assertEquals("CANCELLED", result.get().getStatus());
+        verify(productSizeRepository).restoreSizeQuantity(10, 40, 2);
+        verify(productRepository).restoreProductQuantity(10, 2);
+    }
+
+    @Test
+    void expirePendingVNPayOrder_shouldSkipWhenAlreadyConfirmedByIPN() {
+        Instant now = Instant.now();
+        order.setPaymentMethod("VNPAY");
+        order.setStatus("CONFIRMED");
+        order.setExpiresAt(now.minusSeconds(60));
+
+        when(orderRepository.findByIdForUpdate(100)).thenReturn(Optional.of(order));
+
+        Optional<OrderResponseDTO> result = orderService.expirePendingVNPayOrder(100, now);
+
+        assertTrue(result.isEmpty());
+        verify(orderRepository, never()).save(any(Order.class));
+        verify(productSizeRepository, never()).restoreSizeQuantity(anyInt(), any(), anyInt());
+        verify(productRepository, never()).restoreProductQuantity(anyInt(), anyInt());
+    }
+
+    @Test
+    void expirePendingVNPayOrder_shouldSkipCodOrder() {
+        Instant now = Instant.now();
+        order.setPaymentMethod("COD");
+        order.setStatus("PENDING");
+        order.setExpiresAt(null);
+
+        when(orderRepository.findByIdForUpdate(100)).thenReturn(Optional.of(order));
+
+        Optional<OrderResponseDTO> result = orderService.expirePendingVNPayOrder(100, now);
+
+        assertTrue(result.isEmpty());
+        verify(orderRepository, never()).save(any(Order.class));
     }
 }

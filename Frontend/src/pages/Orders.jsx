@@ -8,7 +8,15 @@ export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [payingOrderId, setPayingOrderId] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const fetchOrders = async () => {
     try {
@@ -165,6 +173,11 @@ export default function Orders() {
               <div className="bg-gray-50 p-4 border-b flex flex-wrap justify-between items-center gap-2">
                 <div className="flex items-center gap-4">
                   <span className="font-bold text-gray-900">Mã đơn: #{order.id}</span>
+                  {order.paymentMethod && (
+                    <span className="px-2 py-0.5 rounded text-xs font-semibold bg-gray-200 text-gray-700">
+                      {order.paymentMethod}
+                    </span>
+                  )}
                   <span className="text-xs text-gray-500">
                     {order.createdAt ? new Date(order.createdAt).toLocaleString('vi-VN') : ''}
                   </span>
@@ -195,31 +208,59 @@ export default function Orders() {
               </div>
 
               {/* Footer của Đơn hàng */}
-              <div className="p-4 bg-gray-50 border-t flex justify-between items-center">
+              <div className="p-4 bg-gray-50 border-t flex flex-wrap justify-between items-center gap-3">
                 <div className="text-sm">
                   Tổng tiền thanh toán:{' '}
                   <span className="font-bold text-blue-600 text-base ml-1">
                     {order.totalPrice?.toLocaleString('vi-VN')} ₫
                   </span>
+                  {order.status === 'PENDING' && order.paymentMethod === 'VNPAY' && order.expiresAt && (() => {
+                    const remainingMs = new Date(order.expiresAt).getTime() - nowMs;
+                    if (remainingMs <= 0) {
+                      return (
+                        <p className="text-xs text-red-600 mt-1">
+                          Đã hết hạn thanh toán VNPay — đơn sẽ tự động hủy
+                        </p>
+                      );
+                    }
+                    const totalSec = Math.floor(remainingMs / 1000);
+                    const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+                    const secs = String(totalSec % 60).padStart(2, '0');
+                    return (
+                      <p className="text-xs text-amber-700 mt-1">
+                        Thời gian thanh toán còn lại: <span className="font-semibold">{mins}:{secs}</span>
+                      </p>
+                    );
+                  })()}
                 </div>
 
-                {(order.status === 'PENGDING' || order.status === 'PENDING') && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handlePayWithVNPay(order.id)}
-                      disabled={payingOrderId === order.id}
-                      className="px-4 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded text-xs font-semibold transition disabled:opacity-50"
-                    >
-                      {payingOrderId === order.id ? 'Đang chuyển hướng...' : 'Thanh toán VNPay'}
-                    </button>
-                    <button
-                      onClick={() => handleCancelOrder(order.id)}
-                      className="px-4 py-1.5 border border-red-500 text-red-600 hover:bg-red-50 rounded text-xs font-semibold transition"
-                    >
-                      Hủy đơn hàng
-                    </button>
-                  </div>
-                )}
+                {(order.status === 'PENGDING' || order.status === 'PENDING') && (() => {
+                  const isVNPayExpired =
+                    order.paymentMethod === 'VNPAY' &&
+                    order.expiresAt &&
+                    new Date(order.expiresAt).getTime() <= nowMs;
+                  const canPayVNPay = order.paymentMethod !== 'COD' && !isVNPayExpired;
+
+                  return (
+                    <div className="flex items-center gap-2">
+                      {canPayVNPay && (
+                        <button
+                          onClick={() => handlePayWithVNPay(order.id)}
+                          disabled={payingOrderId === order.id}
+                          className="px-4 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded text-xs font-semibold transition disabled:opacity-50"
+                        >
+                          {payingOrderId === order.id ? 'Đang chuyển hướng...' : 'Thanh toán VNPay'}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleCancelOrder(order.id)}
+                        className="px-4 py-1.5 border border-red-500 text-red-600 hover:bg-red-50 rounded text-xs font-semibold transition"
+                      >
+                        Hủy đơn hàng
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           ))}

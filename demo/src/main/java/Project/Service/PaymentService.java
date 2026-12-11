@@ -2,20 +2,27 @@ package Project.Service;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import Project.Config.VNPayConfig;
+import Project.Model.DTO.OrderWebSocketEvent;
+import Project.Model.DTO.Response.OrderResponseDTO;
 import Project.Model.DTO.Response.PaymentResponseDTO;
 import Project.Model.Entity.Order;
 import Project.Model.Entity.Payment;
 import Project.Repository.OrderRepository;
 import Project.Repository.PaymentRepository;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 public class PaymentService {
 
@@ -23,20 +30,33 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final VNPayService vnPayService;
     private final VNPayConfig vnPayConfig;
+    private final OrderService orderService;
+    private final SimpMessagingTemplate messagingTemplate;
 
     private Map<String, String> ipnResponse(String rspCode, String message) {
         return Map.of("RspCode", rspCode, 
                       "Message", message);
     }
 
+    @Autowired
     public PaymentService(OrderRepository orderRepository, PaymentRepository paymentRepository,
             VNPayService vnPayService,
-            VNPayConfig vnPayConfig) {
+            VNPayConfig vnPayConfig,
+            OrderService orderService,
+            SimpMessagingTemplate messagingTemplate) {
 
         this.orderRepository = orderRepository;
         this.paymentRepository = paymentRepository;
         this.vnPayService = vnPayService;
         this.vnPayConfig = vnPayConfig;
+        this.orderService = orderService;
+        this.messagingTemplate = messagingTemplate;
+    }
+
+    public PaymentService(OrderRepository orderRepository, PaymentRepository paymentRepository,
+            VNPayService vnPayService,
+            VNPayConfig vnPayConfig) {
+        this(orderRepository, paymentRepository, vnPayService, vnPayConfig, null, null);
     }
 
 
@@ -46,8 +66,8 @@ public class PaymentService {
             Integer userId,
             String ipAddress) {
 
-        // 1. Tìm Order trong database
-        Order order = orderRepository.findById(orderId)
+        // 1. Tìm và khóa Order trong database để tránh race condition với job hủy đơn quá hạn
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() ->
                         new RuntimeException("Không tìm thấy đơn hàng"));
 
@@ -61,6 +81,24 @@ public class PaymentService {
         if (!"PENDING".equals(order.getStatus())) {
             throw new RuntimeException(
                     "Đơn hàng không ở trạng thái có thể thanh toán");
+        }
+
+        if ("COD".equalsIgnoreCase(order.getPaymentMethod())) {
+            throw new RuntimeException(
+                    "Đơn hàng thanh toán khi nhận hàng (COD) không hỗ trợ thanh toán VNPay");
+        }
+
+        Instant now = Instant.now();
+        if (order.getExpiresAt() != null && !now.isBefore(order.getExpiresAt())) {
+            throw new RuntimeException(
+                    "Đơn hàng đã hết thời gian thanh toán VNPay");
+        }
+
+        // Hỗ trợ đơn cũ chưa có paymentMethod / expiresAt
+        if (order.getPaymentMethod() == null) {
+            order.setPaymentMethod("VNPAY");
+            order.setExpiresAt(now.plus(OrderService.VNPAY_PAYMENT_TIMEOUT_MINUTES, ChronoUnit.MINUTES));
+            orderRepository.save(order);
         }
 
         if (paymentRepository.existsByOrder_IdAndStatus(orderId, "SUCCESS")) {
@@ -129,7 +167,23 @@ public class PaymentService {
             return ipnResponse("01", "Order not found");
         }
 
-        // 4. Tìm và khóa Payment
+        // 4. Đọc non-locking để lấy orderId, sau đó khóa theo thứ tự cố định Order -> Payment tránh deadlock với job hết hạn
+        Payment lookup = paymentRepository
+                .findByTransactionRef(transactionRef)
+                .orElse(null);
+
+        if (lookup == null) {
+            return ipnResponse("01", "Order not found");
+        }
+
+        Order lockedOrder = orderRepository
+                .findByIdForUpdate(lookup.getOrder().getId())
+                .orElse(null);
+
+        if (lockedOrder == null) {
+            return ipnResponse("01", "Order not found");
+        }
+
         Payment payment = paymentRepository
                 .findByTransactionRefForUpdate(transactionRef)
                 .orElse(null);
@@ -167,8 +221,9 @@ public class PaymentService {
             );
         }
 
-        // 7. Lấy kết quả VNPay và cập nhật Payment + Order
+        // 7. Lấy kết quả VNPay và cập nhật Payment + Order dưới khóa Order
         applyPaymentResult(
+                lockedOrder,
                 payment,
                 params.get("vnp_ResponseCode"),
                 params.get("vnp_TransactionStatus"),
@@ -244,7 +299,9 @@ public class PaymentService {
             // IPN đã cập nhật thành công
             resultStatus = "SUCCESS";
 
-        } else if ("FAILED".equals(payment.getStatus())) {
+        } else if ("FAILED".equals(payment.getStatus())
+                || "EXPIRED".equals(payment.getStatus())
+                || "REFUND_REQUIRED".equals(payment.getStatus())) {
 
             resultStatus = "FAILED";
 
@@ -306,6 +363,7 @@ public class PaymentService {
     }
 
     private void applyPaymentResult(
+            Order lockedOrder,
             Payment payment,
             String responseCode,
             String transactionStatus,
@@ -314,19 +372,38 @@ public class PaymentService {
         payment.setVnpResponseCode(responseCode);
         payment.setVnpTransactionNo(transactionNo);
 
-        if ("00".equals(responseCode) && "00".equals(transactionStatus)) {
-            payment.setStatus("SUCCESS");
-
-            Order order = payment.getOrder();
-            if ("PENDING".equals(order.getStatus())) {
-                order.setStatus("CONFIRMED");
-                orderRepository.save(order);
+        if("00".equals(responseCode) && "00".equals(transactionStatus)) {
+            if("PENDING".equals(lockedOrder.getStatus())) {
+                payment.setStatus("SUCCESS");
+                lockedOrder.setStatus("CONFIRMED");
+                Order savedOrder = orderRepository.save(lockedOrder);
+                notifyOrderUpdate(savedOrder);
+            } else {
+                // Đơn đã bị hủy/hết hạn hoặc đã xác nhận trước đó -> không xác nhận lại, đánh dấu cần hoàn tiền
+                payment.setStatus("REFUND_REQUIRED");
+                log.warn("VNPay IPN success received for order {} in status {} (txnRef={}, vnpTxnNo={}); marked REFUND_REQUIRED",
+                        lockedOrder.getId(), lockedOrder.getStatus(), payment.getTransactionRef(), transactionNo);
             }
         } else {
             payment.setStatus("FAILED");
         }
 
         paymentRepository.save(payment);
+    }
+
+    private void notifyOrderUpdate(Order order) {
+        if (orderService == null || messagingTemplate == null || order.getUser() == null) {
+            return;
+        }
+        try {
+            OrderResponseDTO dto = orderService.convertOrderToDTO(order);
+            messagingTemplate.convertAndSend(
+                    "/topic/orders/user/" + order.getUser().getId(),
+                    new OrderWebSocketEvent("UPDATE", dto)
+            );
+        } catch (Exception ex) {
+            log.warn("Failed to send WebSocket update for order {}", order.getId(), ex);
+        }
     }
 
 }

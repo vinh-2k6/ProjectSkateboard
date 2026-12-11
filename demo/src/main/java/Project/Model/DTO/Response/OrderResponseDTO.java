@@ -20,8 +20,12 @@ public class OrderResponseDTO {
     private int totalPrice;
 
     private String status;
+
+    private String paymentMethod;
     
     private Instant createdAt;
+
+    private Instant expiresAt;
 
     private List<OrderItemResponseDTO> orderItems;
 }

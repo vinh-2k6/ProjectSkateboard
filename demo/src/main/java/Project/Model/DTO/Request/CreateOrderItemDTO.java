@@ -15,4 +15,5 @@ import lombok.Setter;
 @Builder
 public class CreateOrderItemDTO {
     private List<OrderItemRequestDTO> items;
+    private String paymentMethod;
 }
