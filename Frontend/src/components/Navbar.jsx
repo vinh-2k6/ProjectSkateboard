@@ -1,11 +1,30 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { jwtDecode } from "jwt-decode";
 import UserMenu from "./UserMenu";
 
 function Navbar() {
     const navigate = useNavigate();
+    const [, setSyncTick] = useState(0);
+
+    useEffect(() => {
+        const handleSync = () => setSyncTick((prev) => prev + 1);
+        window.addEventListener("storage", handleSync);
+        window.addEventListener("userUpdated", handleSync);
+        return () => {
+            window.removeEventListener("storage", handleSync);
+            window.removeEventListener("userUpdated", handleSync);
+        };
+    }, []);
+
     const accessToken = localStorage.getItem("accessToken");
+    let savedUser = null;
+    try {
+        const raw = localStorage.getItem("user");
+        savedUser = raw ? JSON.parse(raw) : null;
+    } catch {
+        savedUser = null;
+    }
 
     let user = null;
 
@@ -13,9 +32,9 @@ function Navbar() {
         try {
             const decoded = jwtDecode(accessToken);
             user = {
-                id: decoded.id,
-                email: decoded.sub,
-                fullname: decoded.fullname 
+                id: decoded.id ?? savedUser?.id,
+                email: decoded.sub || savedUser?.email || savedUser?.username,
+                fullname: savedUser?.fullname || savedUser?.name || decoded.fullname
             };
         } catch (error) {
             console.error("Token không hợp lệ:", error);
