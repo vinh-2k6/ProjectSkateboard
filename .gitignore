@@ -77,3 +77,4 @@ demo/META-INF/
 *.sqlite3
 
 mysql-reset.sql
+demo/src/main/resources/application.properties
