@@ -1,4 +1,4 @@
-﻿name: ProjectSkateBoard CI/CD
+name: ProjectSkateBoard CI/CD
 
 on:
   push:
@@ -10,6 +10,20 @@ jobs:
   build-and-test:
     name: Build & Run Unit Tests (Backend)
     runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: project_skateboard_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
 
     defaults:
       run:
@@ -30,6 +44,23 @@ jobs:
         run: chmod +x mvnw
 
       - name: Run Unit Tests & Package JAR
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/project_skateboard_test?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+          SPRING_DATASOURCE_USERNAME: root
+          SPRING_DATASOURCE_PASSWORD: root
+          SPRING_JPA_HIBERNATE_DDL_AUTO: create-drop
+          PROJECT_JWT_BASE64_SECRET: dGhpcy1pcy1hLXZlcnktbG9uZy1zZWNyZXQta2V5LWZvci10ZXN0aW5nLWp3dC1oczI1Ng==
+          PROJECT_JWT_ACCESS_TOKEN_VALIDITY_IN_SECONDS: 3600
+          PROJECT_JWT_REFRESH_TOKEN_VALIDITY_IN_SECONDS: 3600
+          GEMINI_API_KEY: dummy-gemini-key-for-ci
+          GOOGLE_CLIENT_ID: dummy-google-client-id.apps.googleusercontent.com
+          VNPAY_TMN_CODE: DUMMYTMN
+          VNPAY_HASH_SECRET: DUMMYHASHSECRET0123456789ABCDEF0123456789ABCDEF
+          VNPAY_PAY_URL: https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+          VNPAY_RETURN_URL: http://localhost:8080/api/v1/payments/vnpay-return
+          SPRING_MAIL_HOST: localhost
+          SPRING_MAIL_PORT: 1025
+          AI_EVAL_ENABLED: false
         run: ./mvnw clean verify
 
       - name: Upload Build Artifact (JAR)
@@ -38,35 +69,3 @@ jobs:
           name: project-skateboard-backend
           path: demo/target/*.jar
           retention-days: 7
-
-  deploy:
-    name: Deploy to Production Server
-    needs: build-and-test
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-
-    steps:
-      - name: Download Build Artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: project-skateboard-backend
-          path: ./deploy
-
-      - name: Copy JAR to Server via SCP
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          source: "deploy/*.jar"
-          target: "/opt/project-skateboard"
-          strip_components: 1
-
-      - name: Restart Spring Boot Service via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          script: |
-            sudo systemctl restart project-skateboard.service
