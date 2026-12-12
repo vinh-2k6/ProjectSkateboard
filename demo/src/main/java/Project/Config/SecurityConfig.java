@@ -1,4 +1,4 @@
-package Project.Config;
+﻿package Project.Config;
 
 import java.util.List;
 
@@ -99,6 +99,7 @@ public class SecurityConfig {
                         "/api/v1/orders/**",
                         "/api/v1/my-orders",
                         "/api/v1/chat",
+                        "/api/v1/chat/evaluations",
                         "/api/v1/payment/vnpay/create/**"
                 ).hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/{id}").hasAnyRole("USER", "ADMIN")
@@ -198,3 +199,4 @@ public class SecurityConfig {
         return new ObjectMapper();
     }
 } 
+

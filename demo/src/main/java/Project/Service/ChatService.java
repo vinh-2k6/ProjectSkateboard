@@ -1,7 +1,8 @@
-package Project.Service;
+﻿package Project.Service;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import Project.Model.DTO.Request.ChatRequestDTO;
@@ -11,11 +12,9 @@ import Project.Model.DTO.Response.MarketComparisonResponseDTO;
 import Project.Model.DTO.Response.OutfitResponseDTO;
 import Project.Model.DTO.Response.ProductResponseDTO;
 import Project.Model.Enum.MessageType;
-import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
-@AllArgsConstructor
 @Slf4j
 public class ChatService {
 
@@ -25,14 +24,66 @@ public class ChatService {
     private final BrandService brandService;
     private final OutfitStylistService outfitStylistService;
     private final MarketComparisonService marketComparisonService;
+    private final AiEvaluationService aiEvaluationService;
+
+    @Autowired
+    public ChatService(
+            ProductService productService,
+            GeminiService geminiService,
+            CategoryService categoryService,
+            BrandService brandService,
+            OutfitStylistService outfitStylistService,
+            MarketComparisonService marketComparisonService,
+            AiEvaluationService aiEvaluationService) {
+        this.productService = productService;
+        this.geminiService = geminiService;
+        this.categoryService = categoryService;
+        this.brandService = brandService;
+        this.outfitStylistService = outfitStylistService;
+        this.marketComparisonService = marketComparisonService;
+        this.aiEvaluationService = aiEvaluationService;
+    }
+
+    public ChatService(
+            ProductService productService,
+            GeminiService geminiService,
+            CategoryService categoryService,
+            BrandService brandService,
+            OutfitStylistService outfitStylistService,
+            MarketComparisonService marketComparisonService) {
+        this(productService, geminiService, categoryService, brandService,
+                outfitStylistService, marketComparisonService, null);
+    }
 
     public ChatResponseDTO chat(String message) {
         return chat(new ChatRequestDTO(message, null));
     }
 
     public ChatResponseDTO chat(ChatRequestDTO request) {
+        long startTime = System.currentTimeMillis();
         String message = request.getMessage() != null ? request.getMessage().trim() : "";
         Integer productId = request.getProductId();
+
+        ChatResponseDTO response = executeChatFlow(request, message, productId);
+        long latencyMs = System.currentTimeMillis() - startTime;
+
+        if (aiEvaluationService != null && !message.isBlank()) {
+            String intentType = response.getType() != null ? response.getType().name() : "TEXT";
+            String groundTruth = buildGroundTruthSummary(response);
+            aiEvaluationService.evaluateAndSave(
+                    intentType,
+                    productId,
+                    message,
+                    groundTruth,
+                    response.getMessage(),
+                    latencyMs
+            );
+        }
+
+        return response;
+    }
+
+    private ChatResponseDTO executeChatFlow(ChatRequestDTO request, String message, Integer productId) {
         boolean hasImage = request.getImageBase64() != null && !request.getImageBase64().isBlank();
 
         // 1. So sánh giá shop với Shopee, Lazada, TikTok Shop
@@ -77,13 +128,29 @@ public class ChatService {
                     .build();
         }
 
-        // 3. Nếu khách hàng đang xem hoặc hỏi về một sản phẩm cụ thể (có productId)
+        // 4. Nếu khách hàng đang xem hoặc hỏi về một sản phẩm cụ thể (có productId)
         if (productId != null) {
             return consultProductDetail(productId, message);
         }
 
-        // 4. Luồng chung khi không có productId: Phân tích tìm kiếm hoặc chat thông thường
+        // 5. Luồng chung khi không có productId: Phân tích tìm kiếm hoặc chat thông thường
         return handleGeneralChat(message);
+    }
+
+    private String buildGroundTruthSummary(ChatResponseDTO response) {
+        if (response.getProducts() == null || response.getProducts().isEmpty()) {
+            return "Không tìm thấy sản phẩm khớp trong DB hoặc đây là câu hỏi hội thoại chung.";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (ProductResponseDTO p : response.getProducts()) {
+            sb.append(String.format("- ID=%d | Tên=%s | Giá=%s VND | Tồn kho=%s | Mô tả=%s%n",
+                    p.getId(),
+                    p.getName(),
+                    p.getPrice(),
+                    p.getQuantity(),
+                    p.getDescription()));
+        }
+        return sb.toString();
     }
 
     private ChatResponseDTO compareMarketplaces(Integer productId, String message) {
@@ -127,9 +194,6 @@ public class ChatService {
                 || lower.contains("gia thi truong");
     }
 
-    /**
-     * Nhận diện xem người dùng có đang hỏi về phối đồ / mix match trang phục không
-     */
     private boolean isOutfitIntent(String message) {
         if (message == null || message.isBlank()) return false;
         String lower = message.toLowerCase();
@@ -144,10 +208,6 @@ public class ChatService {
                lower.contains("kết hợp với");
     }
 
-    /**
-     * AI tư vấn chi tiết về một sản phẩm cụ thể dựa trên dữ liệu database
-     * Chỉ gọi Gemini đúng 1 lần duy nhất với context sản phẩm đầy đủ để tối đa hóa tốc độ phản hồi.
-     */
     public ChatResponseDTO consultProductDetail(Integer productId, String userMessage) {
         try {
             ProductResponseDTO product = productService.fetchProductById(productId);
@@ -157,8 +217,8 @@ public class ChatService {
             String stockStatus = (product.getQuantity() != null && product.getQuantity() > 0)
                     ? "Còn hàng (" + product.getQuantity() + " sản phẩm)"
                     : "Tạm hết hàng";
-            String formattedPrice = product.getPrice() != null 
-                    ? String.format("%,d VNĐ", product.getPrice()) 
+            String formattedPrice = product.getPrice() != null
+                    ? String.format("%,d VNĐ", product.getPrice())
                     : "Liên hệ";
 
             String prompt = """
@@ -201,14 +261,10 @@ public class ChatService {
 
         } catch (Exception e) {
             log.error("Lỗi khi tư vấn chi tiết sản phẩm id={}: {}", productId, e.getMessage());
-            // Fallback sang chat chung nếu không tìm thấy productId
             return handleGeneralChat(userMessage);
         }
     }
 
-    /**
-     * Luồng chat chung: Tìm kiếm sản phẩm hoặc hỏi đáp tổng quát
-     */
     private ChatResponseDTO handleGeneralChat(String message) {
         if (message == null || message.isBlank()) {
             return new ChatResponseDTO(
@@ -218,11 +274,9 @@ public class ChatService {
             );
         }
 
-        // 1. Lấy danh sách category và brand hiện tại từ database
         List<String> categories = categoryService.getCategoryNames();
         List<String> brands = brandService.getBrandNames();
 
-        // 2. Gemini phân tích câu hỏi thành điều kiện tìm kiếm (có fallback an toàn)
         ProductSearchDTO criteria;
         try {
             criteria = geminiService.extractProductSearch(
@@ -241,12 +295,11 @@ public class ChatService {
                 criteria.getMaxPrice() != null ||
                 criteria.getCategory() != null;
 
-        // Không có điều kiện tìm kiếm -> chỉ chat thông thường
         if (!hasCriteria) {
             String reply = geminiService.chat("""
                     Bạn là chatbot của cửa hàng ProjectSkateBoard.
                     Hãy trả lời ngắn gọn, thân thiện câu hỏi của khách hàng bằng tiếng Việt.
-                    
+
                     Khách hàng:
                     %s
                     """.formatted(message));
@@ -254,7 +307,6 @@ public class ChatService {
             return new ChatResponseDTO(MessageType.TEXT, reply, List.of());
         }
 
-        // 3. Có điều kiện -> tìm sản phẩm trong database
         List<ProductResponseDTO> products = productService.searchProducts(
                 criteria.getKeyword(),
                 criteria.getBrand(),
@@ -263,7 +315,6 @@ public class ChatService {
                 criteria.getCategory()
         );
 
-        // 4. Chuyển danh sách sản phẩm thành context cho Gemini
         StringBuilder productInfo = new StringBuilder();
         for (ProductResponseDTO product : products) {
             productInfo.append("- ")
@@ -273,7 +324,6 @@ public class ChatService {
                     .append(" VND\n");
         }
 
-        // 5. Gemini tạo câu trả lời tự nhiên
         String prompt = """
                 Bạn là chatbot của cửa hàng ProjectSkateBoard.
 
