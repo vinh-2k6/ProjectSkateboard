@@ -1,4 +1,4 @@
-﻿package Project.Config;
+package Project.Config;
 
 import java.util.List;
 

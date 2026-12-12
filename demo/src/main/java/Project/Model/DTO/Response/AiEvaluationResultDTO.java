@@ -1,4 +1,4 @@
-﻿package Project.Model.DTO.Response;
+package Project.Model.DTO.Response;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

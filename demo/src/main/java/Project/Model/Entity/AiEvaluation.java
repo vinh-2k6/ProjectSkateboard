@@ -1,4 +1,4 @@
-﻿package Project.Model.Entity;
+package Project.Model.Entity;
 
 import java.time.Instant;
 
