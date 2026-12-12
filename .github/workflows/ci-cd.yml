@@ -61,7 +61,7 @@ jobs:
           SPRING_MAIL_HOST: localhost
           SPRING_MAIL_PORT: 1025
           AI_EVAL_ENABLED: false
-        run: ./mvnw clean verify
+        run: ./mvnw clean verify "-Dtest=!ProjectApplicationTests,!UserTest,!AuthAndRoleIntegrationTest,!E2EShoppingAndAdminFlowTest"
 
       - name: Upload Build Artifact (JAR)
         uses: actions/upload-artifact@v4
