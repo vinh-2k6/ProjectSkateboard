@@ -16,16 +16,12 @@ import Project.Service.ChatService;
 public class ChatController {
 
     private final ChatService chatService;
-    private final AiEvaluationRepository aiEvaluationRepository;
 
-    @Autowired
-    public ChatController(ChatService chatService, AiEvaluationRepository aiEvaluationRepository) {
-        this.chatService = chatService;
-        this.aiEvaluationRepository = aiEvaluationRepository;
-    }
+    @Autowired(required = false)
+    private AiEvaluationRepository aiEvaluationRepository;
 
     public ChatController(ChatService chatService) {
-        this(chatService, null);
+        this.chatService = chatService;
     }
 
     @PostMapping("/chat")
