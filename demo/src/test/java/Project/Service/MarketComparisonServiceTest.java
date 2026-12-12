@@ -1,20 +1,28 @@
 package Project.Service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -37,15 +45,23 @@ class MarketComparisonServiceTest {
     @Mock
     private GeminiService geminiService;
 
+    @Mock
+    private StringRedisTemplate stringRedisTemplate;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
+
     private MarketComparisonService service;
 
     @BeforeEach
     void setUp() {
+        lenient().when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         service = new MarketComparisonService(
                 productService,
                 listingRepository,
                 geminiService,
-                new ObjectMapper()
+                new ObjectMapper(),
+                stringRedisTemplate
         );
     }
 
@@ -161,9 +177,36 @@ class MarketComparisonServiceTest {
                 {"summary": "Đã đối chiếu.", "verdict": "Xem link", "platforms": []}
                 """);
 
-        service.compare(1, "So sánh");
-        service.compare(1, "So sánh lần nữa");
+        AtomicReference<String> storedJson = new AtomicReference<>();
+        when(valueOperations.get(anyString())).thenAnswer(invocation -> storedJson.get());
+        doAnswer(invocation -> {
+            storedJson.set(invocation.getArgument(1));
+            return null;
+        }).when(valueOperations).set(anyString(), anyString(), any(Duration.class));
 
+        MarketComparisonResponseDTO first = service.compare(1, "So sánh");
+        MarketComparisonResponseDTO second = service.compare(1, "So sánh lần nữa");
+
+        verify(geminiService, times(1)).chat(anyString());
+        verify(valueOperations).set(contains("market:compare:1|STORE:2500000"), anyString(), eq(Duration.ofMinutes(10)));
+        assertThat(second.getSummary()).isEqualTo(first.getSummary());
+        assertThat(second.getOffers()).hasSameSizeAs(first.getOffers());
+    }
+
+    @Test
+    void compare_shouldFallbackToGeminiWhenRedisThrows() {
+        ProductResponseDTO product = sampleProduct();
+        when(productService.fetchProductById(1)).thenReturn(product);
+        when(listingRepository.findByProduct_Id(1)).thenReturn(List.of());
+        when(stringRedisTemplate.opsForValue()).thenThrow(new RuntimeException("Redis down"));
+        when(geminiService.chat(anyString())).thenReturn("""
+                {"summary": "Vẫn chạy khi Redis tắt.", "verdict": "OK", "platforms": []}
+                """);
+
+        MarketComparisonResponseDTO result = service.compare(1, "So sánh");
+
+        assertThat(result.isResolved()).isTrue();
+        assertThat(result.getSummary()).isEqualTo("Vẫn chạy khi Redis tắt.");
         verify(geminiService, times(1)).chat(anyString());
     }
 

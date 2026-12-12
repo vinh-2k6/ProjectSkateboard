@@ -1,12 +1,13 @@
 package Project.Service;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,7 +29,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class MarketComparisonService {
 
-    private static final long CACHE_TTL_MS = 10 * 60 * 1000L;
+    private static final Duration CACHE_TTL = Duration.ofMinutes(10);
+    private static final String CACHE_KEY_PREFIX = "market:compare:";
 
     private static final String DISCLAIMER_CATALOG =
             "Giá ProjectSkateBoard lấy đúng trong kho của shop. Giá Shopee, Lazada, TikTok Shop lấy từ bản ghi đã lưu, có thể chưa phải giá đang bán. Voucher, phí ship và flash sale làm giá thực tế thay đổi — hãy mở link để kiểm tra.";
@@ -53,8 +55,7 @@ public class MarketComparisonService {
     private final MarketplaceListingRepository listingRepository;
     private final GeminiService geminiService;
     private final ObjectMapper objectMapper;
-
-    private final Map<String, CacheEntry> cache = new ConcurrentHashMap<>();
+    private final StringRedisTemplate stringRedisTemplate;
 
     public MarketComparisonResponseDTO compare(Integer productId, String userMessage) {
         ProductResponseDTO product = resolveProduct(productId, userMessage);
@@ -67,10 +68,10 @@ public class MarketComparisonService {
         }
 
         List<MarketplaceListing> listings = listingRepository.findByProduct_Id(product.getId());
-        String cacheKey = cacheKey(product.getId(), listings);
-        CacheEntry cached = cache.get(cacheKey);
-        if (cached != null && cached.expiresAt > System.currentTimeMillis()) {
-            return cached.value;
+        String cacheKey = cacheKey(product, listings);
+        MarketComparisonResponseDTO cached = readFromCache(cacheKey);
+        if (cached != null) {
+            return cached;
         }
 
         List<MarketplaceOfferDTO> offers = buildOffers(product, listings);
@@ -114,7 +115,7 @@ public class MarketComparisonService {
                 .offers(offers)
                 .comparisonRows(comparisonRows)
                 .build();
-        cache.put(cacheKey, new CacheEntry(response, System.currentTimeMillis() + CACHE_TTL_MS));
+        writeToCache(cacheKey, response);
         return response;
     }
 
@@ -599,8 +600,11 @@ public class MarketComparisonService {
                 + ". Shopee, Lazada, TikTok Shop chưa có bản ghi giá trong hệ thống, nên mình để link tìm đúng mẫu để bạn xem giá đang bán.";
     }
 
-    private String cacheKey(Integer productId, List<MarketplaceListing> listings) {
-        StringBuilder key = new StringBuilder().append(productId);
+    private String cacheKey(ProductResponseDTO product, List<MarketplaceListing> listings) {
+        StringBuilder key = new StringBuilder(CACHE_KEY_PREFIX)
+                .append(product.getId())
+                .append("|STORE:")
+                .append(product.getPrice());
         for (MarketplaceListing listing : listings) {
             key.append('|')
                     .append(listing.getPlatform())
@@ -610,6 +614,35 @@ public class MarketComparisonService {
         return key.toString();
     }
 
-    private record CacheEntry(MarketComparisonResponseDTO value, long expiresAt) {
+    private MarketComparisonResponseDTO readFromCache(String cacheKey) {
+        if (stringRedisTemplate == null) {
+            return null;
+        }
+        try {
+            String cachedJson = stringRedisTemplate.opsForValue().get(cacheKey);
+            if (cachedJson == null || cachedJson.isBlank()) {
+                log.info("MarketComparison Redis cache MISS: key={}", cacheKey);
+                return null;
+            }
+            MarketComparisonResponseDTO cached = objectMapper.readValue(cachedJson, MarketComparisonResponseDTO.class);
+            log.info("MarketComparison Redis cache HIT: key={}", cacheKey);
+            return cached;
+        } catch (Exception e) {
+            log.warn("Không đọc được cache Redis cho key {}: {}", cacheKey, e.getMessage());
+            return null;
+        }
+    }
+
+    private void writeToCache(String cacheKey, MarketComparisonResponseDTO response) {
+        if (stringRedisTemplate == null || response == null) {
+            return;
+        }
+        try {
+            String json = objectMapper.writeValueAsString(response);
+            stringRedisTemplate.opsForValue().set(cacheKey, json, CACHE_TTL);
+            log.info("MarketComparison Redis cache SAVED: key={}, ttl={}m", cacheKey, CACHE_TTL.toMinutes());
+        } catch (Exception e) {
+            log.warn("Không ghi được cache Redis cho key {}: {}", cacheKey, e.getMessage());
+        }
     }
 }
