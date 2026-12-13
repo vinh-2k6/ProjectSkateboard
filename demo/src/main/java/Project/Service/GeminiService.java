@@ -15,14 +15,21 @@ import com.google.genai.types.Type;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+
+import lombok.extern.slf4j.Slf4j;
 
 @Service
+@Slf4j
 public class GeminiService {
 
     private static final String DEFAULT_MODEL = "gemini-3.5-flash";
-    private static final String FALLBACK_MODEL = "gemini-flash-lite-latest";
+    private static final String SECONDARY_FALLBACK_MODEL = "gemini-3.8-flash";
+    private static final String FINAL_FALLBACK_MODEL = "gemini-flash-lite-latest";
 
     private final ObjectMapper objectMapper;
     private final ContentGenerator contentGenerator;
@@ -92,21 +99,9 @@ public class GeminiService {
     }
 
     public String chat(String message) {
-        GenerateContentResponse response;
-        try {
-            response = contentGenerator.generate(
-                    this.modelName,
-                    message,
-                    null
-            );
-        } catch (Exception e) {
-            response = contentGenerator.generate(
-                    FALLBACK_MODEL,
-                    message,
-                    null
-            );
-        }
-
+        GenerateContentResponse response = executeWithFallback(
+                model -> contentGenerator.generate(model, message, null)
+        );
         return response.text();
     }
 
@@ -122,20 +117,9 @@ public class GeminiService {
         if (multimodalContentGenerator == null) {
             return chat(prompt);
         }
-        GenerateContentResponse response;
-        try {
-            response = multimodalContentGenerator.generate(
-                    this.modelName,
-                    content,
-                    null
-            );
-        } catch (Exception e) {
-            response = multimodalContentGenerator.generate(
-                    FALLBACK_MODEL,
-                    content,
-                    null
-            );
-        }
+        GenerateContentResponse response = executeWithFallback(
+                model -> multimodalContentGenerator.generate(model, content, null)
+        );
         return response.text();
     }
 
@@ -227,20 +211,9 @@ public class GeminiService {
                         .responseSchema(productSearchSchema)
                         .build();
 
-        GenerateContentResponse response;
-        try {
-            response = contentGenerator.generate(
-                    this.modelName,
-                    prompt,
-                    config
-            );
-        } catch (Exception e) {
-            response = contentGenerator.generate(
-                    FALLBACK_MODEL,
-                    prompt,
-                    config
-            );
-        }
+        GenerateContentResponse response = executeWithFallback(
+                model -> contentGenerator.generate(model, prompt, config)
+        );
 
         try {
 
@@ -257,5 +230,32 @@ public class GeminiService {
                     e
             );
         }
+    }
+
+    private GenerateContentResponse executeWithFallback(Function<String, GenerateContentResponse> invoker) {
+        List<String> candidates = buildModelFallbackChain();
+        RuntimeException lastException = null;
+
+        for (int i = 0; i < candidates.size(); i++) {
+            String candidate = candidates.get(i);
+            try {
+                return invoker.apply(candidate);
+            } catch (RuntimeException ex) {
+                lastException = ex;
+                if (i + 1 < candidates.size()) {
+                    log.warn("Gemini model {} thất bại ({}), chuyển sang model dự phòng {}",
+                            candidate, ex.getMessage(), candidates.get(i + 1));
+                }
+            }
+        }
+        throw lastException != null ? lastException : new IllegalStateException("Không có model Gemini khả dụng");
+    }
+
+    private List<String> buildModelFallbackChain() {
+        LinkedHashSet<String> models = new LinkedHashSet<>();
+        models.add(this.modelName);
+        models.add(SECONDARY_FALLBACK_MODEL);
+        models.add(FINAL_FALLBACK_MODEL);
+        return new ArrayList<>(models);
     }
 }

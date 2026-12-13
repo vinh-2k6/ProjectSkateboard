@@ -1203,6 +1203,12 @@ export default function Admin() {
                         <strong>Mô tả thêm của khách:</strong> {item.comment}
                       </p>
                     )}
+
+                    {item.followUpReply && (
+                      <p className="text-xs text-indigo-800 bg-indigo-50/70 border border-indigo-100 rounded p-2.5 whitespace-pre-line">
+                        <strong>AI đã giải thích lại:</strong> {item.followUpReply}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>

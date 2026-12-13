@@ -53,6 +53,9 @@ public class ChatFeedback {
     @Column(columnDefinition = "TEXT")
     private String comment;
 
+    @Column(columnDefinition = "TEXT")
+    private String followUpReply;
+
     private Instant createdAt;
 
     private Instant updatedAt;

@@ -25,6 +25,7 @@ public class ChatFeedbackResponseDTO {
     private Boolean helpful;
     private String reason;
     private String comment;
+    private String followUpReply;
     private Instant createdAt;
     private Instant updatedAt;
 }

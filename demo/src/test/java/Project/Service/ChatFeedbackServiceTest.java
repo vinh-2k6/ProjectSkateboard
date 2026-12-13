@@ -3,6 +3,9 @@ package Project.Service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -26,6 +29,9 @@ class ChatFeedbackServiceTest {
 
     @Mock
     private ChatFeedbackRepository chatFeedbackRepository;
+
+    @Mock
+    private GeminiService geminiService;
 
     @InjectMocks
     private ChatFeedbackService chatFeedbackService;
@@ -82,6 +88,34 @@ class ChatFeedbackServiceTest {
         assertThat(res.getHelpful()).isFalse();
         assertThat(res.getReason()).isEqualTo("Thiếu thông tin");
         assertThat(res.getComment()).isEqualTo("Không báo số lượng tồn kho");
+        assertThat(res.getFollowUpReply()).isNull();
+        verify(geminiService, never()).chat(anyString());
+    }
+
+    @Test
+    void submitFeedback_notHelpfulWithRequestFollowUp_shouldGenerateAndSaveFollowUpReply() {
+        ChatFeedbackRequestDTO request = ChatFeedbackRequestDTO.builder()
+                .intentType("TEXT")
+                .userPrompt("Có size 42 không?")
+                .aiResponse("Không rõ.")
+                .helpful(false)
+                .reason("Câu trả lời khó hiểu")
+                .comment("Nói ngắn gọn hơn giúp mình")
+                .requestFollowUp(true)
+                .build();
+
+        when(geminiService.chat(anyString())).thenReturn("Xin lỗi bạn! Hiện mẫu này có sẵn size 42 tại cửa hàng ạ.");
+        when(chatFeedbackRepository.save(any(ChatFeedback.class))).thenAnswer(inv -> {
+            ChatFeedback saved = inv.getArgument(0);
+            saved.setId(15);
+            return saved;
+        });
+
+        ChatFeedbackResponseDTO res = chatFeedbackService.submitFeedback(request, 5, "user@gmail.com");
+
+        assertThat(res.getId()).isEqualTo(15);
+        assertThat(res.getFollowUpReply()).isEqualTo("Xin lỗi bạn! Hiện mẫu này có sẵn size 42 tại cửa hàng ạ.");
+        verify(geminiService).chat(anyString());
     }
 
     @Test

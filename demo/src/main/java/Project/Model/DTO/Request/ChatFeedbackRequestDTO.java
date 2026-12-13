@@ -30,4 +30,6 @@ public class ChatFeedbackRequestDTO {
     private String reason;
 
     private String comment;
+
+    private Boolean requestFollowUp;
 }

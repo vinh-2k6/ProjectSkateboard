@@ -201,6 +201,7 @@ const Chatbot = () => {
                         helpful: null,
                         reason: '',
                         comment: '',
+                        requestFollowUp: true,
                         showNegativeForm: false,
                         submitted: false,
                         saving: false,
@@ -277,11 +278,14 @@ const Chatbot = () => {
         }
     };
 
-    const handleSubmitNegativeFeedback = async (idx) => {
+    const handleSubmitNegativeFeedback = async (idx, forceFollowUp = null) => {
         const msg = messages[idx];
         if (!msg) return;
         const currentFb = msg.feedback || {};
         if (currentFb.saving) return;
+
+        const wantFollowUp =
+            forceFollowUp !== null ? forceFollowUp : currentFb.requestFollowUp !== false;
 
         updateMessageFeedback(idx, { saving: true, error: null });
 
@@ -295,6 +299,7 @@ const Chatbot = () => {
                 helpful: false,
                 reason: currentFb.reason || null,
                 comment: currentFb.comment?.trim() || null,
+                requestFollowUp: wantFollowUp,
             });
             updateMessageFeedback(idx, {
                 id: saved?.id ?? currentFb.id ?? null,
@@ -302,6 +307,34 @@ const Chatbot = () => {
                 submitted: true,
                 showNegativeForm: false,
             });
+
+            if (wantFollowUp && saved?.followUpReply) {
+                setMessages((prev) => [
+                    ...prev,
+                    {
+                        sender: 'bot',
+                        text: saved.followUpReply,
+                        aiResponseForEval: saved.followUpReply,
+                        userPrompt: `[Phản ánh: ${currentFb.reason || 'Chưa hữu ích'}] ${currentFb.comment?.trim() || msg.userPrompt || ''}`.trim(),
+                        productId: msg.productId || null,
+                        type: 'FOLLOW_UP_EXPLANATION',
+                        isFollowUp: true,
+                        timestamp: formatTime(),
+                        canEvaluate: true,
+                        feedback: {
+                            id: null,
+                            helpful: null,
+                            reason: '',
+                            comment: '',
+                            requestFollowUp: true,
+                            showNegativeForm: false,
+                            submitted: false,
+                            saving: false,
+                            error: null,
+                        },
+                    },
+                ]);
+            }
         } catch (err) {
             const status = err?.response?.status;
             updateMessageFeedback(idx, {
@@ -371,9 +404,16 @@ const Chatbot = () => {
                                         : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none shadow-sm'
                                 }`}>
                                     {msg.sender === 'bot' && msg.timestamp && (
-                                        <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
-                                            AI Assistant
-                                        </span>
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                            <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                                                AI Assistant
+                                            </span>
+                                            {msg.isFollowUp && (
+                                                <span className="text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded-full">
+                                                    Giải thích lại theo góp ý
+                                                </span>
+                                            )}
+                                        </div>
                                     )}
                                     {msg.imagePreviewUrl && (
                                         <img
@@ -522,6 +562,18 @@ const Chatbot = () => {
                                                     className="w-full px-2.5 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-black resize-none bg-white"
                                                 />
 
+                                                <label className="flex items-center gap-2 text-[11px] text-gray-700 cursor-pointer select-none">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={msg.feedback?.requestFollowUp !== false}
+                                                        onChange={(e) =>
+                                                            updateMessageFeedback(idx, { requestFollowUp: e.target.checked })
+                                                        }
+                                                        className="accent-black rounded"
+                                                    />
+                                                    <span>Nhờ AI giải thích / trả lời lại ngay theo góp ý này</span>
+                                                </label>
+
                                                 <div className="flex items-center justify-end gap-2">
                                                     <button
                                                         type="button"
@@ -542,7 +594,9 @@ const Chatbot = () => {
                                                         onClick={() => handleSubmitNegativeFeedback(idx)}
                                                         className="px-3 py-1 text-[11px] font-semibold bg-black text-white rounded-lg hover:bg-gray-800 disabled:opacity-50"
                                                     >
-                                                        {msg.feedback?.saving ? 'Đang gửi...' : 'Gửi đánh giá'}
+                                                        {msg.feedback?.saving
+                                                            ? (msg.feedback?.requestFollowUp !== false ? 'AI đang giải thích lại...' : 'Đang gửi...')
+                                                            : (msg.feedback?.requestFollowUp !== false ? 'Gửi & AI trả lời lại' : 'Gửi đánh giá')}
                                                     </button>
                                                 </div>
                                             </div>
