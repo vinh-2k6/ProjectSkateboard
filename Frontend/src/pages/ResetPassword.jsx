@@ -72,7 +72,7 @@ function ResetPassword() {
         <div className="auth-banner-side">
           <div className="brand-logo">
             <div className="brand-icon">S</div>
-            <span className="brand-title">SKATEBOARD</span>
+            <span className="brand-title">SNEAKER STORE</span>
           </div>
           <div className="banner-content">
             <p className="banner-subtitle">STEP INTO YOUR STYLE</p>
@@ -81,7 +81,7 @@ function ResetPassword() {
               perfect shoes.
             </h1>
             <p className="banner-description">
-              Tạo mật khẩu mới an toàn để tiếp tục trải nghiệm mua sắm tại SkateBoard.
+              Tạo mật khẩu mới an toàn để tiếp tục trải nghiệm mua sắm tại Sneaker Store.
             </p>
           </div>
           <div></div>
@@ -90,7 +90,7 @@ function ResetPassword() {
         {/* Form bên phải */}
         <div className="auth-form-side">
           <div className="form-header">
-            <p className="form-category">SKATEBOARD ACCOUNT</p>
+            <p className="form-category">SNEAKER STORE ACCOUNT</p>
             <h2 className="form-title">Đặt lại mật khẩu</h2>
             <p className="form-subtext">
               Nhập mật khẩu mới (từ 8 đến 100 ký tự) cho tài khoản của bạn.

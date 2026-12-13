@@ -84,7 +84,7 @@ const MarketComparisonCard = ({ comparison }) => {
                         Đối chiếu &amp; So sánh đa sàn
                     </p>
                     <p className="font-semibold text-sm leading-snug truncate">
-                        {comparison.product?.name || 'Sản phẩm ProjectSkateBoard'}
+                        {comparison.product?.name || 'Sản phẩm Sneaker Store'}
                     </p>
                 </div>
                 {comparison.verdict && (
@@ -99,7 +99,7 @@ const MarketComparisonCard = ({ comparison }) => {
                 <div className="px-3.5 py-2 bg-amber-50/80 border-b border-amber-100 flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 min-w-0">
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${PLATFORM_STYLE.PROJECT_SKATEBOARD}`}>
-                            {ourOffer.platformLabel || 'ProjectSkateBoard'}
+                            {!ourOffer.platformLabel || ourOffer.platformLabel === 'ProjectSkateBoard' ? 'Sneaker Store' : ourOffer.platformLabel}
                         </span>
                         <span className="text-[11px] font-bold text-gray-900">
                             {priceLabel(ourOffer)}

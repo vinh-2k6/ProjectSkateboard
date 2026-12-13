@@ -56,7 +56,7 @@ function Navbar() {
         <nav className="navbar">
             <div className="navbar-container">
                 <Link to="/" className="logo">
-                    SKATEBOARD
+                    SNEAKER STORE
                 </Link>
 
                 <div className="nav-links">

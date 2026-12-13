@@ -163,7 +163,7 @@ class AuthAndRoleIntegrationTest {
                 .thenAnswer(inv -> new PageImpl<>(new ArrayList<>(usersById.values())));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
-            if (u.getId() == 0) u.setId(idSeq.incrementAndGet());
+            if (u.getId() == null || u.getId() == 0) u.setId(idSeq.incrementAndGet());
             if (u.getCart() != null && u.getCart().getId() == null) {
                 Cart c = u.getCart();
                 c.setId(idSeq.incrementAndGet());

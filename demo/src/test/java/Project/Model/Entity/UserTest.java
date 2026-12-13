@@ -101,7 +101,7 @@ class UserTest {
         User user = new User();
 
         // Assert
-        assertThat(user.getId()).isZero();
+        assertThat(user.getId()).isNull();
 
         assertThat(user.getName()).isNull();
         assertThat(user.getEmail()).isNull();

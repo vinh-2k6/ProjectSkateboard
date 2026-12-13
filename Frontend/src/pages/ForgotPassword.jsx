@@ -39,7 +39,7 @@ function ForgotPassword() {
         <div className="auth-banner-side">
           <div className="brand-logo">
             <div className="brand-icon">S</div>
-            <span className="brand-title">SKATEBOARD</span>
+            <span className="brand-title">SNEAKER STORE</span>
           </div>
           <div className="banner-content">
             <p className="banner-subtitle">STEP INTO YOUR STYLE</p>
@@ -57,7 +57,7 @@ function ForgotPassword() {
         {/* Form bên phải */}
         <div className="auth-form-side">
           <div className="form-header">
-            <p className="form-category">SKATEBOARD ACCOUNT</p>
+            <p className="form-category">SNEAKER STORE ACCOUNT</p>
             <h2 className="form-title">Quên mật khẩu</h2>
             <p className="form-subtext">
               Nhập địa chỉ email đã đăng ký để nhận liên kết đặt lại mật khẩu.

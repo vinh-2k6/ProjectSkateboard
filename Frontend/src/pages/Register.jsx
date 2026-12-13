@@ -49,7 +49,7 @@ function Register() {
         <div className="auth-banner-side">
           <div className="brand-logo">
             <div className="brand-icon">S</div>
-            <span className="brand-title">SKATEBOARD</span>
+            <span className="brand-title">SNEAKER STORE</span>
           </div>
           <div className="banner-content">
             <p className="banner-subtitle">JOIN OUR COMMUNITY</p>
@@ -67,7 +67,7 @@ function Register() {
         {/* Form bên phải */}
         <div className="auth-form-side">
           <div className="form-header">
-            <p className="form-category">SKATEBOARD ACCOUNT</p>
+            <p className="form-category">SNEAKER STORE ACCOUNT</p>
             <h2 className="form-title">Create your account</h2>
             <p className="form-subtext">
               Điền thông tin bên dưới để tạo tài khoản mới.

@@ -125,7 +125,7 @@ const handleGoogleSuccess = async (credentialResponse) => {
         <div className="auth-banner-side">
           <div className="brand-logo">
             <div className="brand-icon">S</div>
-            <span className="brand-title">SKATEBOARD</span>
+            <span className="brand-title">SNEAKER STORE</span>
           </div>
           <div className="banner-content">
             <p className="banner-subtitle">STEP INTO YOUR STYLE</p>
@@ -143,7 +143,7 @@ const handleGoogleSuccess = async (credentialResponse) => {
         {/* Form bên phải */}
         <div className="auth-form-side">
           <div className="form-header">
-            <p className="form-category">SKATEBOARD ACCOUNT</p>
+            <p className="form-category">SNEAKER STORE ACCOUNT</p>
             <h2 className="form-title">Welcome back</h2>
             <p className="form-subtext">
               Đăng nhập để tiếp tục trải nghiệm mua sắm của bạn.

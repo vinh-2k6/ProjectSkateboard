@@ -70,7 +70,7 @@ const Chatbot = () => {
     const [messages, setMessages] = useState([
         {
             sender: 'bot',
-            text: 'Xin chào! Mình là tư vấn viên AI của ProjectSkateBoard. Bạn có thể hỏi mẫu giày, gửi ảnh trang phục bạn mặc để mình chấm độ hợp & gợi ý phối đồ, hoặc so sánh sản phẩm với Shopee, Lazada, TikTok Shop.',
+            text: 'Xin chào! Mình là tư vấn viên AI của Sneaker Store. Bạn có thể hỏi mẫu giày, gửi ảnh trang phục bạn mặc để mình chấm độ hợp & gợi ý phối đồ, hoặc so sánh sản phẩm với Shopee, Lazada, TikTok Shop.',
         },
     ]);
     const [input, setInput] = useState('');
@@ -361,7 +361,7 @@ const Chatbot = () => {
                         <div className="flex items-center gap-2">
                             <span className="w-2.5 h-2.5 bg-green-400 rounded-full animate-pulse"></span>
                             <div>
-                                <h3 className="font-bold text-sm tracking-wide">ProjectSkateBoard AI</h3>
+                                <h3 className="font-bold text-sm tracking-wide">Sneaker Store AI</h3>
                                 <p className="text-[10px] text-gray-300">Tư vấn, chấm ảnh phối đồ &amp; so sánh sàn</p>
                             </div>
                         </div>
