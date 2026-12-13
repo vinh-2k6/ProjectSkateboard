@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,47 +17,55 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "ai_evaluations")
+@Table(name = "chat_feedbacks")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class AiEvaluation {
+public class ChatFeedback {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    private Integer userId;
+
+    private String userEmail;
+
     private Integer productId;
 
+    @Column(length = 64)
     private String intentType;
 
     @Column(columnDefinition = "TEXT")
     private String userPrompt;
 
     @Column(columnDefinition = "TEXT")
-    private String groundTruthContext;
-
-    @Column(columnDefinition = "TEXT")
     private String aiResponse;
 
-    private Integer accuracyScore;
-    private Integer relevanceScore;
-    private Integer helpfulnessScore;
-    private Double overallScore;
+    @Column(nullable = false)
+    private Boolean helpful;
 
-    private Boolean hallucinated;
+    @Column(length = 255)
+    private String reason;
 
     @Column(columnDefinition = "TEXT")
-    private String judgeReasoning;
-
-    private Long latencyMs;
+    private String comment;
 
     private Instant createdAt;
 
+    private Instant updatedAt;
+
     @PrePersist
     public void onCreate() {
-        this.createdAt = Instant.now();
+        Instant now = Instant.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    public void onUpdate() {
+        this.updatedAt = Instant.now();
     }
 }

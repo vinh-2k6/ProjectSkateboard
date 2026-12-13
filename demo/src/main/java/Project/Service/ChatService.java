@@ -2,7 +2,6 @@ package Project.Service;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import Project.Model.DTO.Request.ChatRequestDTO;
@@ -12,9 +11,11 @@ import Project.Model.DTO.Response.MarketComparisonResponseDTO;
 import Project.Model.DTO.Response.OutfitResponseDTO;
 import Project.Model.DTO.Response.ProductResponseDTO;
 import Project.Model.Enum.MessageType;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
+@RequiredArgsConstructor
 @Slf4j
 public class ChatService {
 
@@ -24,63 +25,16 @@ public class ChatService {
     private final BrandService brandService;
     private final OutfitStylistService outfitStylistService;
     private final MarketComparisonService marketComparisonService;
-    private final AiEvaluationService aiEvaluationService;
-
-    @Autowired
-    public ChatService(
-            ProductService productService,
-            GeminiService geminiService,
-            CategoryService categoryService,
-            BrandService brandService,
-            OutfitStylistService outfitStylistService,
-            MarketComparisonService marketComparisonService,
-            AiEvaluationService aiEvaluationService) {
-        this.productService = productService;
-        this.geminiService = geminiService;
-        this.categoryService = categoryService;
-        this.brandService = brandService;
-        this.outfitStylistService = outfitStylistService;
-        this.marketComparisonService = marketComparisonService;
-        this.aiEvaluationService = aiEvaluationService;
-    }
-
-    public ChatService(
-            ProductService productService,
-            GeminiService geminiService,
-            CategoryService categoryService,
-            BrandService brandService,
-            OutfitStylistService outfitStylistService,
-            MarketComparisonService marketComparisonService) {
-        this(productService, geminiService, categoryService, brandService,
-                outfitStylistService, marketComparisonService, null);
-    }
 
     public ChatResponseDTO chat(String message) {
         return chat(new ChatRequestDTO(message, null));
     }
 
     public ChatResponseDTO chat(ChatRequestDTO request) {
-        long startTime = System.currentTimeMillis();
         String message = request.getMessage() != null ? request.getMessage().trim() : "";
         Integer productId = request.getProductId();
 
-        ChatResponseDTO response = executeChatFlow(request, message, productId);
-        long latencyMs = System.currentTimeMillis() - startTime;
-
-        if (aiEvaluationService != null && !message.isBlank()) {
-            String intentType = response.getType() != null ? response.getType().name() : "TEXT";
-            String groundTruth = buildGroundTruthSummary(response);
-            aiEvaluationService.evaluateAndSave(
-                    intentType,
-                    productId,
-                    message,
-                    groundTruth,
-                    response.getMessage(),
-                    latencyMs
-            );
-        }
-
-        return response;
+        return executeChatFlow(request, message, productId);
     }
 
     private ChatResponseDTO executeChatFlow(ChatRequestDTO request, String message, Integer productId) {
@@ -135,22 +89,6 @@ public class ChatService {
 
         // 5. Luồng chung khi không có productId: Phân tích tìm kiếm hoặc chat thông thường
         return handleGeneralChat(message);
-    }
-
-    private String buildGroundTruthSummary(ChatResponseDTO response) {
-        if (response.getProducts() == null || response.getProducts().isEmpty()) {
-            return "Không tìm thấy sản phẩm khớp trong DB hoặc đây là câu hỏi hội thoại chung.";
-        }
-        StringBuilder sb = new StringBuilder();
-        for (ProductResponseDTO p : response.getProducts()) {
-            sb.append(String.format("- ID=%d | Tên=%s | Giá=%s VND | Tồn kho=%s | Mô tả=%s%n",
-                    p.getId(),
-                    p.getName(),
-                    p.getPrice(),
-                    p.getQuantity(),
-                    p.getDescription()));
-        }
-        return sb.toString();
     }
 
     private ChatResponseDTO compareMarketplaces(Integer productId, String message) {

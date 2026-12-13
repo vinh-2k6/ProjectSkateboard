@@ -87,5 +87,16 @@ export const adminService = {
   deleteUser: async (id) => {
     const response = await api.delete(`/users/${id}`);
     return response.data;
+  },
+
+  // AI Chatbot Feedback
+  getChatFeedbackDashboard: async (helpful = 'ALL') => {
+    const params = helpful === 'HELPFUL'
+      ? { helpful: true }
+      : helpful === 'NOT_HELPFUL'
+        ? { helpful: false }
+        : {};
+    const response = await api.get('/chat/feedback', { params });
+    return response.data?.data;
   }
 };

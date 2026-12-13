@@ -60,7 +60,6 @@ jobs:
           VNPAY_RETURN_URL: http://localhost:8080/api/v1/payments/vnpay-return
           SPRING_MAIL_HOST: localhost
           SPRING_MAIL_PORT: 1025
-          AI_EVAL_ENABLED: false
         run: ./mvnw clean verify "-Dtest=!ProjectApplicationTests,!UserTest,!AuthAndRoleIntegrationTest,!E2EShoppingAndAdminFlowTest"
 
       - name: Upload Build Artifact (JAR)

@@ -80,6 +80,18 @@ export default function Admin() {
   const [userTotalPages, setUserTotalPages] = useState(1);
   const [usersLoading, setUsersLoading] = useState(false);
 
+  // AI Feedback state
+  const [feedbackDashboard, setFeedbackDashboard] = useState({
+    totalFeedback: 0,
+    helpfulCount: 0,
+    notHelpfulCount: 0,
+    helpfulRate: 0,
+    reasonCounts: {},
+    feedbacks: []
+  });
+  const [feedbackFilter, setFeedbackFilter] = useState('ALL');
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+
   const showMessage = (type, text) => {
     setBanner({ type, text });
   };
@@ -135,6 +147,20 @@ export default function Admin() {
     }
   }, [userPage]);
 
+  const loadChatFeedback = useCallback(async (filter = feedbackFilter) => {
+    try {
+      setFeedbackLoading(true);
+      const data = await adminService.getChatFeedbackDashboard(filter);
+      if (data) {
+        setFeedbackDashboard(data);
+      }
+    } catch (err) {
+      showMessage('error', err?.response?.data?.message || 'Không tải được thống kê đánh giá AI.');
+    } finally {
+      setFeedbackLoading(false);
+    }
+  }, [feedbackFilter]);
+
   useEffect(() => {
     if (!isAdmin) return;
     loadBrandsAndCategories();
@@ -146,7 +172,8 @@ export default function Admin() {
     if (activeTab === 'products') loadProducts(productPage);
     if (activeTab === 'brands' || activeTab === 'categories') loadBrandsAndCategories();
     if (activeTab === 'users') loadUsers(userPage);
-  }, [isAdmin, activeTab, orderFilter, productPage, userPage, loadOrders, loadProducts, loadBrandsAndCategories, loadUsers]);
+    if (activeTab === 'ai-feedback') loadChatFeedback(feedbackFilter);
+  }, [isAdmin, activeTab, orderFilter, productPage, userPage, feedbackFilter, loadOrders, loadProducts, loadBrandsAndCategories, loadUsers, loadChatFeedback]);
 
   if (!isAdmin) {
     return (
@@ -386,7 +413,8 @@ export default function Admin() {
           { key: 'products', label: 'Sản phẩm' },
           { key: 'brands', label: 'Thương hiệu' },
           { key: 'categories', label: 'Loại hàng' },
-          { key: 'users', label: 'Người dùng' }
+          { key: 'users', label: 'Người dùng' },
+          { key: 'ai-feedback', label: 'Đánh giá AI' }
         ].map((tab) => (
           <button
             key={tab.key}
@@ -1057,6 +1085,129 @@ export default function Admin() {
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {/* TAB 6: AI FEEDBACK */}
+      {activeTab === 'ai-feedback' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div className="bg-white border rounded-lg p-4 shadow-sm">
+              <p className="text-xs text-gray-500 uppercase font-semibold">Tổng lượt đánh giá</p>
+              <p className="text-2xl font-bold text-gray-900 mt-1">{feedbackDashboard.totalFeedback || 0}</p>
+            </div>
+            <div className="bg-white border rounded-lg p-4 shadow-sm">
+              <p className="text-xs text-emerald-600 uppercase font-semibold">Hữu ích (👍)</p>
+              <p className="text-2xl font-bold text-emerald-700 mt-1">{feedbackDashboard.helpfulCount || 0}</p>
+            </div>
+            <div className="bg-white border rounded-lg p-4 shadow-sm">
+              <p className="text-xs text-rose-600 uppercase font-semibold">Chưa hữu ích (👎)</p>
+              <p className="text-2xl font-bold text-rose-700 mt-1">{feedbackDashboard.notHelpfulCount || 0}</p>
+            </div>
+            <div className="bg-white border rounded-lg p-4 shadow-sm">
+              <p className="text-xs text-gray-500 uppercase font-semibold">Tỷ lệ hài lòng</p>
+              <p className="text-2xl font-bold text-gray-900 mt-1">{feedbackDashboard.helpfulRate ?? 0}%</p>
+            </div>
+          </div>
+
+          {feedbackDashboard.reasonCounts && Object.keys(feedbackDashboard.reasonCounts).length > 0 && (
+            <div className="bg-white border rounded-lg p-4 shadow-sm">
+              <h3 className="text-sm font-bold text-gray-800 mb-2">Thống kê lý do chưa hài lòng</h3>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(feedbackDashboard.reasonCounts).map(([reason, count]) => (
+                  <span
+                    key={reason}
+                    className="px-3 py-1 rounded-full text-xs bg-rose-50 text-rose-700 border border-rose-200 font-medium"
+                  >
+                    {reason}: <strong>{count}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white border rounded-lg p-5 shadow-sm">
+            <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+              <h2 className="text-lg font-bold">Danh sách đánh giá từ người dùng</h2>
+              <div className="flex gap-2">
+                {[
+                  { key: 'ALL', label: 'Tất cả' },
+                  { key: 'HELPFUL', label: 'Hữu ích (👍)' },
+                  { key: 'NOT_HELPFUL', label: 'Chưa hữu ích (👎)' }
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    onClick={() => setFeedbackFilter(f.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      feedbackFilter === f.key
+                        ? 'bg-black text-white'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {feedbackLoading ? (
+              <div className="py-10 text-center text-gray-500">Đang tải...</div>
+            ) : !feedbackDashboard.feedbacks || feedbackDashboard.feedbacks.length === 0 ? (
+              <div className="py-10 text-center text-gray-400 text-sm">
+                Chưa có đánh giá nào từ người dùng.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {feedbackDashboard.feedbacks.map((item) => (
+                  <div key={item.id} className="border rounded-lg p-4 text-sm space-y-2 hover:bg-gray-50/50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                            item.helpful
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          {item.helpful ? '👍 Hữu ích' : '👎 Chưa hữu ích'}
+                        </span>
+                        {item.intentType && (
+                          <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-xs font-medium">
+                            {item.intentType}
+                          </span>
+                        )}
+                        {item.reason && (
+                          <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-xs font-medium">
+                            {item.reason}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-gray-500">
+                        {item.userEmail || 'Ẩn danh'} ·{' '}
+                        {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : ''}
+                      </span>
+                    </div>
+
+                    {item.userPrompt && (
+                      <p className="text-xs text-gray-600">
+                        <strong className="text-gray-800">Khách hỏi:</strong> {item.userPrompt}
+                      </p>
+                    )}
+
+                    <p className="text-xs text-gray-800 bg-gray-50 border rounded p-2.5 whitespace-pre-line">
+                      <strong>AI trả lời:</strong> {item.aiResponse}
+                    </p>
+
+                    {item.comment && (
+                      <p className="text-xs text-rose-700 bg-rose-50/70 border border-rose-100 rounded p-2.5">
+                        <strong>Mô tả thêm của khách:</strong> {item.comment}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

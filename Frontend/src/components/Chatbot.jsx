@@ -1,8 +1,33 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
-import { sendChatMessage } from '../services/chatService';
+import { sendChatMessage, submitChatFeedback } from '../services/chatService';
 import OutfitRecommendationCard from './OutfitStylist/OutfitRecommendationCard';
 import MarketComparisonCard from './MarketComparisonCard';
+
+const FEEDBACK_REASONS = [
+    'Thông tin không chính xác',
+    'Không liên quan đến câu hỏi',
+    'Câu trả lời khó hiểu',
+    'Thiếu thông tin',
+    'Khác',
+];
+
+const formatTime = (date = new Date()) =>
+    date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+const ThumbsUpIcon = ({ className = 'w-4 h-4' }) => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M7 10v12" />
+        <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+    </svg>
+);
+
+const ThumbsDownIcon = ({ className = 'w-4 h-4' }) => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M17 14V2" />
+        <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
+    </svg>
+);
 
 const MAX_IMAGE_DIM = 1024;
 
@@ -154,25 +179,138 @@ const Chatbot = () => {
             const replyText = hasCompatibilityCard
                 ? 'Mình đã phân tích trang phục trong ảnh của bạn! Xem đánh giá độ hợp với đôi giày và gợi ý phối đồ thêm bên dưới nhé:'
                 : data.reply || data.message || 'Không có phản hồi từ hệ thống.';
+            const aiResponseForEval = hasCompatibilityCard
+                ? data.data.compatibilityFeedback
+                : (data.reply || data.message || replyText);
 
             setMessages((prev) => [
                 ...prev,
                 {
                     sender: 'bot',
                     text: replyText,
+                    aiResponseForEval,
+                    userPrompt: userText,
+                    productId: currentProductId ? Number(currentProductId) : null,
                     products: data.products,
                     type: data.type,
                     data: data.data,
+                    timestamp: formatTime(),
+                    canEvaluate: true,
+                    feedback: {
+                        id: null,
+                        helpful: null,
+                        reason: '',
+                        comment: '',
+                        showNegativeForm: false,
+                        submitted: false,
+                        saving: false,
+                        error: null,
+                    },
                 },
             ]);
         } catch {
             setMessages((prev) => [
                 ...prev,
-                { sender: 'bot', text: 'Rất tiếc, đã có lỗi xảy ra khi kết nối. Vui lòng thử lại sau!' },
+                {
+                    sender: 'bot',
+                    text: 'Rất tiếc, đã có lỗi xảy ra khi kết nối. Vui lòng thử lại sau!',
+                    timestamp: formatTime(),
+                    canEvaluate: false,
+                },
             ]);
         } finally {
             setPendingType(null);
             setLoading(false);
+        }
+    };
+
+    const updateMessageFeedback = (idx, updater) => {
+        setMessages((prev) =>
+            prev.map((m, i) => {
+                if (i !== idx) return m;
+                const current = m.feedback || {};
+                const patch = typeof updater === 'function' ? updater(current) : updater;
+                return { ...m, feedback: { ...current, ...patch } };
+            })
+        );
+    };
+
+    const handleVoteHelpful = async (idx, isHelpful) => {
+        const msg = messages[idx];
+        if (!msg || !msg.canEvaluate) return;
+        const currentFb = msg.feedback || {};
+        if (currentFb.saving) return;
+
+        updateMessageFeedback(idx, {
+            helpful: isHelpful,
+            showNegativeForm: !isHelpful,
+            submitted: isHelpful ? true : false,
+            saving: true,
+            error: null,
+            ...(isHelpful ? { reason: '', comment: '' } : {}),
+        });
+
+        try {
+            const saved = await submitChatFeedback({
+                id: currentFb.id || null,
+                productId: msg.productId || null,
+                intentType: msg.type || 'TEXT',
+                userPrompt: msg.userPrompt || '',
+                aiResponse: msg.aiResponseForEval || msg.text,
+                helpful: isHelpful,
+                reason: isHelpful ? null : (currentFb.reason || null),
+                comment: isHelpful ? null : (currentFb.comment || null),
+            });
+            updateMessageFeedback(idx, {
+                id: saved?.id ?? currentFb.id ?? null,
+                saving: false,
+            });
+        } catch (err) {
+            const status = err?.response?.status;
+            updateMessageFeedback(idx, {
+                saving: false,
+                error:
+                    status === 401
+                        ? 'Vui lòng đăng nhập để gửi đánh giá.'
+                        : 'Không thể lưu đánh giá lúc này. Vui lòng thử lại.',
+            });
+        }
+    };
+
+    const handleSubmitNegativeFeedback = async (idx) => {
+        const msg = messages[idx];
+        if (!msg) return;
+        const currentFb = msg.feedback || {};
+        if (currentFb.saving) return;
+
+        updateMessageFeedback(idx, { saving: true, error: null });
+
+        try {
+            const saved = await submitChatFeedback({
+                id: currentFb.id || null,
+                productId: msg.productId || null,
+                intentType: msg.type || 'TEXT',
+                userPrompt: msg.userPrompt || '',
+                aiResponse: msg.aiResponseForEval || msg.text,
+                helpful: false,
+                reason: currentFb.reason || null,
+                comment: currentFb.comment?.trim() || null,
+            });
+            updateMessageFeedback(idx, {
+                id: saved?.id ?? currentFb.id ?? null,
+                saving: false,
+                submitted: true,
+                showNegativeForm: false,
+            });
+        } catch (err) {
+            const status = err?.response?.status;
+            updateMessageFeedback(idx, {
+                saving: false,
+                error:
+                    status === 401
+                        ? 'Vui lòng đăng nhập để gửi đánh giá.'
+                        : 'Không thể gửi chi tiết đánh giá. Vui lòng thử lại.',
+            });
         }
     };
 
@@ -232,6 +370,11 @@ const Chatbot = () => {
                                         ? 'bg-black text-white rounded-br-none shadow-sm'
                                         : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none shadow-sm'
                                 }`}>
+                                    {msg.sender === 'bot' && msg.timestamp && (
+                                        <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                                            AI Assistant
+                                        </span>
+                                    )}
                                     {msg.imagePreviewUrl && (
                                         <img
                                             src={msg.imagePreviewUrl}
@@ -240,6 +383,11 @@ const Chatbot = () => {
                                         />
                                     )}
                                     <p className="whitespace-pre-line leading-relaxed">{msg.text}</p>
+                                    {msg.sender === 'bot' && msg.timestamp && (
+                                        <span className="block text-right text-[10px] text-gray-400 mt-1">
+                                            {msg.timestamp}
+                                        </span>
+                                    )}
                                 </div>
 
                                 {/* Render Card Phối Đồ nếu loại message là OUTFIT_RECOMMENDATION */}
@@ -277,6 +425,134 @@ const Chatbot = () => {
                                                 <span className="text-gray-400 text-xs">Xem →</span>
                                             </Link>
                                         ))}
+                                    </div>
+                                )}
+
+                                {/* Đánh giá câu trả lời của AI (👍 / 👎) */}
+                                {msg.sender === 'bot' && msg.canEvaluate && (
+                                    <div className="w-full mt-2 bg-white border border-gray-200 rounded-xl p-2.5 shadow-sm">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-gray-700">
+                                                Câu trả lời này có hữu ích không?
+                                            </span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    disabled={msg.feedback?.saving}
+                                                    onClick={() => handleVoteHelpful(idx, true)}
+                                                    title="Hữu ích"
+                                                    aria-label="Hữu ích"
+                                                    className={`w-8 h-8 rounded-full border flex items-center justify-center transition ${
+                                                        msg.feedback?.helpful === true
+                                                            ? 'bg-emerald-50 border-emerald-500 text-emerald-600 ring-2 ring-emerald-200'
+                                                            : 'border-emerald-300 text-emerald-600 hover:bg-emerald-50'
+                                                    } disabled:opacity-50`}
+                                                >
+                                                    <ThumbsUpIcon className="w-4 h-4" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={msg.feedback?.saving}
+                                                    onClick={() => handleVoteHelpful(idx, false)}
+                                                    title="Không hữu ích"
+                                                    aria-label="Không hữu ích"
+                                                    className={`w-8 h-8 rounded-full border flex items-center justify-center transition ${
+                                                        msg.feedback?.helpful === false
+                                                            ? 'bg-rose-50 border-rose-500 text-rose-600 ring-2 ring-rose-200'
+                                                            : 'border-rose-300 text-rose-600 hover:bg-rose-50'
+                                                    } disabled:opacity-50`}
+                                                >
+                                                    <ThumbsDownIcon className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        {msg.feedback?.helpful === true && !msg.feedback?.error && (
+                                            <p className="mt-1.5 text-[11px] text-emerald-700 font-medium">
+                                                ✓ Cảm ơn bạn đã đánh giá hữu ích!
+                                            </p>
+                                        )}
+
+                                        {msg.feedback?.helpful === false && msg.feedback?.submitted && !msg.feedback?.showNegativeForm && !msg.feedback?.error && (
+                                            <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-gray-600">
+                                                <span>✓ Đã ghi nhận góp ý của bạn. Cảm ơn bạn!</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateMessageFeedback(idx, { showNegativeForm: true })}
+                                                    className="text-indigo-600 hover:underline font-medium shrink-0"
+                                                >
+                                                    Sửa góp ý
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {msg.feedback?.helpful === false && msg.feedback?.showNegativeForm && (
+                                            <div className="mt-2.5 pt-2.5 border-t border-gray-100 space-y-2">
+                                                <p className="text-[11px] text-gray-500 font-medium">
+                                                    Lý do đánh giá (không bắt buộc)
+                                                </p>
+                                                <div className="border border-gray-200 rounded-xl p-2 space-y-1.5 bg-gray-50/70">
+                                                    {FEEDBACK_REASONS.map((reason) => (
+                                                        <label
+                                                            key={reason}
+                                                            className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer py-0.5 hover:text-black"
+                                                        >
+                                                            <input
+                                                                type="radio"
+                                                                name={`chat-feedback-reason-${idx}`}
+                                                                value={reason}
+                                                                checked={msg.feedback?.reason === reason}
+                                                                onChange={() =>
+                                                                    updateMessageFeedback(idx, { reason })
+                                                                }
+                                                                className="accent-black"
+                                                            />
+                                                            <span>{reason}</span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+
+                                                <textarea
+                                                    rows={2}
+                                                    value={msg.feedback?.comment || ''}
+                                                    onChange={(e) =>
+                                                        updateMessageFeedback(idx, { comment: e.target.value })
+                                                    }
+                                                    placeholder="Bạn có thể mô tả vấn đề cụ thể..."
+                                                    className="w-full px-2.5 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-black resize-none bg-white"
+                                                />
+
+                                                <div className="flex items-center justify-end gap-2">
+                                                    <button
+                                                        type="button"
+                                                        disabled={msg.feedback?.saving}
+                                                        onClick={() =>
+                                                            updateMessageFeedback(idx, {
+                                                                showNegativeForm: false,
+                                                                submitted: true,
+                                                            })
+                                                        }
+                                                        className="px-2.5 py-1 text-[11px] text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-100"
+                                                    >
+                                                        Đóng
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={msg.feedback?.saving}
+                                                        onClick={() => handleSubmitNegativeFeedback(idx)}
+                                                        className="px-3 py-1 text-[11px] font-semibold bg-black text-white rounded-lg hover:bg-gray-800 disabled:opacity-50"
+                                                    >
+                                                        {msg.feedback?.saving ? 'Đang gửi...' : 'Gửi đánh giá'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {msg.feedback?.error && (
+                                            <p className="mt-1.5 text-[11px] text-rose-600 font-medium">
+                                                {msg.feedback.error}
+                                            </p>
+                                        )}
                                     </div>
                                 )}
                             </div>

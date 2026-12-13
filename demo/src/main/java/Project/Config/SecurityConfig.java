@@ -88,8 +88,9 @@ public class SecurityConfig {
                         "/api/v1/categories/**"
                 ).permitAll()
 
-                // Admin-only order endpoint (must come before /api/v1/orders/**)
+                // Admin-only order & feedback endpoints (must come before general /orders/** or /chat/**)
                 .requestMatchers(HttpMethod.GET, "/api/v1/orders").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/v1/chat/feedback").hasRole("ADMIN")
 
                 // User & Admin endpoints (specific sub-paths before generic /users/{id} or /products/{id})
                 .requestMatchers(
@@ -99,9 +100,9 @@ public class SecurityConfig {
                         "/api/v1/orders/**",
                         "/api/v1/my-orders",
                         "/api/v1/chat",
-                        "/api/v1/chat/evaluations",
                         "/api/v1/payment/vnpay/create/**"
                 ).hasAnyRole("USER", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/v1/chat/feedback").hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/{id}").hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/users/{id}").hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/v1/comments").hasAnyRole("USER", "ADMIN")

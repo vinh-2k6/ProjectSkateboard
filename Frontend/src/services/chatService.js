@@ -11,3 +11,8 @@ export const sendChatMessage = async (message, productId = null, options = {}) =
     const response = await api.post('/chat', payload);
     return response.data;
 };
+
+export const submitChatFeedback = async (payload) => {
+    const response = await api.post('/chat/feedback', payload);
+    return response.data?.data || response.data;
+};
