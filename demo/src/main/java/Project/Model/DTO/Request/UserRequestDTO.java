@@ -1,7 +1,8 @@
 package Project.Model.DTO.Request;
 
-import Project.Model.Entity.Role;
+import Project.Helper.PasswordPolicy;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -20,6 +21,7 @@ public class UserRequestDTO {
     private String email;
     
     @NotBlank(message = "password không được để trống")
+    @Pattern(regexp = PasswordPolicy.STRONG_PASSWORD_REGEX, message = PasswordPolicy.STRONG_PASSWORD_MESSAGE)
     private String password;
 
     @NotBlank(message = "phone không được để trống")

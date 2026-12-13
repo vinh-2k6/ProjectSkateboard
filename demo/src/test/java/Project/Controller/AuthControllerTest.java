@@ -207,11 +207,20 @@ class AuthControllerTest {
                 .andExpect(status().isOk());
         verify(passwordResetService).forgotPassword(eq("user@gmail.com"));
 
-        ResetPasswordRequest resetReq = new ResetPasswordRequest("raw-token", "newPassword123");
+        ResetPasswordRequest resetReq = new ResetPasswordRequest("raw-token", "NewPassword@123");
         mockMvc.perform(post("/api/v1/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(resetReq)))
                 .andExpect(status().isOk());
-        verify(passwordResetService).resetPassword("raw-token", "newPassword123");
+        verify(passwordResetService).resetPassword("raw-token", "NewPassword@123");
+    }
+
+    @Test
+    void resetPassword_shouldReturnBadRequestWhenPasswordIsWeak() throws Exception {
+        ResetPasswordRequest weakReq = new ResetPasswordRequest("raw-token", "weakpass1");
+        mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(weakReq)))
+                .andExpect(status().isBadRequest());
     }
 }

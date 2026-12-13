@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
+import Project.Model.DTO.Request.ResetPasswordRequest;
+import Project.Model.DTO.Request.UserRequestDTO;
 import Project.Model.Entity.User;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class UserValidationTest {
 
@@ -65,5 +69,29 @@ class UserValidationTest {
 
         // Assert
         assertThat(violations).isEmpty();
+    }
+
+    @Test
+    void validateUserRequestDTO_shouldPassWithStrongPassword() {
+        UserRequestDTO dto = new UserRequestDTO(
+                "Nguyen Van A", "user@gmail.com", "Strong@123", "0912345678", "Hanoi");
+
+        assertThat(validator.validate(dto)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Ab1!", "lowercase@1", "NoSpecial1", "NoDigit@abc", "Has Space@1"})
+    void validateUserRequestDTO_shouldRejectWeakPasswords(String weakPassword) {
+        UserRequestDTO dto = new UserRequestDTO(
+                "Nguyen Van A", "user@gmail.com", weakPassword, "0912345678", "Hanoi");
+
+        var violations = validator.validate(dto);
+        assertThat(violations).isNotEmpty();
+    }
+
+    @Test
+    void validateResetPasswordRequest_shouldRejectWeakAndAcceptStrong() {
+        assertThat(validator.validate(new ResetPasswordRequest("tok", "weakpass1"))).isNotEmpty();
+        assertThat(validator.validate(new ResetPasswordRequest("tok", "Strong@123"))).isEmpty();
     }
 }

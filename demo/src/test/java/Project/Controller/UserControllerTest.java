@@ -76,7 +76,7 @@ class UserControllerTest {
 
     @Test
     void registerUser_shouldAllowPublicAccessAndReturnCreated() throws Exception {
-        UserRequestDTO req = new UserRequestDTO("An", "an@gmail.com", "password123", "0912345678", "Hanoi");
+        UserRequestDTO req = new UserRequestDTO("An", "an@gmail.com", "Password@123", "0912345678", "Hanoi");
         UserResponseDTO res = new UserResponseDTO(1, "An", "an@gmail.com", "Hanoi", "0912345678",
                 new RoleResponseDTO(2, "USER", "Normal user"));
 
@@ -87,6 +87,16 @@ class UserControllerTest {
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.email").value("an@gmail.com"));
+    }
+
+    @Test
+    void registerUser_shouldReturnBadRequestWhenPasswordIsWeak() throws Exception {
+        UserRequestDTO weakReq = new UserRequestDTO("An", "an@gmail.com", "password123", "0912345678", "Hanoi");
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(weakReq)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

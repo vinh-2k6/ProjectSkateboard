@@ -1,7 +1,8 @@
 package Project.Model.DTO.Request;
 
+import Project.Helper.PasswordPolicy;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -18,8 +19,7 @@ public class ResetPasswordRequest {
     private String token;
 
     @NotBlank(message = "Password không được để trống")
-    @Size(min = 8, max = 100,
-          message = "Password phải có từ 8 đến 100 ký tự")
+    @Pattern(regexp = PasswordPolicy.STRONG_PASSWORD_REGEX, message = PasswordPolicy.STRONG_PASSWORD_MESSAGE)
     private String newPassword;
 
 }

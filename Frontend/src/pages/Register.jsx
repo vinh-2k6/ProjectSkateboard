@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import PasswordChecklist from "../components/PasswordChecklist";
 import { register } from "../services/authService";
+import { validateStrongPassword } from "../utils/passwordValidation";
 import "./AuthPage.css";
 
 function Register() {
@@ -27,6 +29,13 @@ function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    const passwordError = validateStrongPassword(formData.password);
+    if (passwordError) {
+      setError(passwordError);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -108,12 +117,13 @@ function Register() {
               <input
                 type="password"
                 name="password"
-                placeholder="Ít nhất 6 kí tự"
+                placeholder="Ít nhất 8 ký tự (chữ hoa, số, ký tự đặc biệt)"
                 value={formData.password}
                 onChange={handleChange}
                 required
                 className="styled-input"
               />
+              <PasswordChecklist password={formData.password} />
             </div>
 
             <div className="input-block">

@@ -194,7 +194,7 @@ class AuthAndRoleIntegrationTest {
     void registerLoginRefreshAndRbac_shouldIntegrateAcrossLayers() throws Exception {
         // 1. Register normal USER
         UserRequestDTO userReg = new UserRequestDTO(
-                "Nguyen Van A", "user1@gmail.com", "secret123", "0912345678", "Hanoi");
+                "Nguyen Van A", "user1@gmail.com", "Secret@123", "0912345678", "Hanoi");
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(userReg)))
@@ -209,7 +209,7 @@ class AuthAndRoleIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         // 3. Valid USER login issues real JWT + refresh token
-        LoginRequestDTO userLogin = new LoginRequestDTO("user1@gmail.com", "secret123");
+        LoginRequestDTO userLogin = new LoginRequestDTO("user1@gmail.com", "Secret@123");
         MvcResult userLoginRes = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(userLogin)))
@@ -263,7 +263,7 @@ class AuthAndRoleIntegrationTest {
 
         // 6. Register ADMIN email & login -> can access ADMIN endpoints
         UserRequestDTO adminReg = new UserRequestDTO(
-                "Admin", "daotrongvinha1k63tp@gmail.com", "admin1234", "0900000000", "Hanoi");
+                "Admin", "daotrongvinha1k63tp@gmail.com", "Admin@1234", "0900000000", "Hanoi");
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(adminReg)))
@@ -273,7 +273,7 @@ class AuthAndRoleIntegrationTest {
         MvcResult adminLoginRes = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new LoginRequestDTO("daotrongvinha1k63tp@gmail.com", "admin1234"))))
+                                new LoginRequestDTO("daotrongvinha1k63tp@gmail.com", "Admin@1234"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.user.role").value("ADMIN"))
                 .andReturn();

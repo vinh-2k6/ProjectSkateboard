@@ -369,7 +369,7 @@ class E2EShoppingAndAdminFlowTest {
     void fullEndToEndAdminCatalogSetupAndCustomerPurchaseJourney() throws Exception {
         // --- Step 1: Admin registers & logs in ---
         UserRequestDTO adminReg = new UserRequestDTO(
-                "Admin", "daotrongvinha1k63tp@gmail.com", "admin1234", "0901112222", "Hanoi");
+                "Admin", "daotrongvinha1k63tp@gmail.com", "Admin@1234", "0901112222", "Hanoi");
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(adminReg)))
@@ -378,7 +378,7 @@ class E2EShoppingAndAdminFlowTest {
         MvcResult adminLogin = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new LoginRequestDTO("daotrongvinha1k63tp@gmail.com", "admin1234"))))
+                                new LoginRequestDTO("daotrongvinha1k63tp@gmail.com", "Admin@1234"))))
                 .andExpect(status().isOk())
                 .andReturn();
         String adminToken = objectMapper.readTree(adminLogin.getResponse().getContentAsString())
@@ -426,7 +426,7 @@ class E2EShoppingAndAdminFlowTest {
 
         // --- Step 3: Customer registers & logs in ---
         UserRequestDTO customerReg = new UserRequestDTO(
-                "Khach Hang", "buyer@gmail.com", "buyer1234", "0988888888", "HCM");
+                "Khach Hang", "buyer@gmail.com", "Buyer@1234", "0988888888", "HCM");
         MvcResult customerRegRes = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(customerReg)))
@@ -438,7 +438,7 @@ class E2EShoppingAndAdminFlowTest {
         MvcResult customerLogin = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new LoginRequestDTO("buyer@gmail.com", "buyer1234"))))
+                                new LoginRequestDTO("buyer@gmail.com", "Buyer@1234"))))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode customerAuthData = objectMapper.readTree(customerLogin.getResponse().getContentAsString()).get("data");

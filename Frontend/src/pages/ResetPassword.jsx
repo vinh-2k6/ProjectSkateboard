@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import PasswordChecklist from "../components/PasswordChecklist";
 import api from "../services/api";
+import { validateStrongPassword } from "../utils/passwordValidation";
 import "./AuthPage.css";
 
 function ResetPassword() {
@@ -33,8 +35,9 @@ function ResetPassword() {
       return;
     }
 
-    if (newPassword.length < 8 || newPassword.length > 100) {
-      setError("Mật khẩu mới phải có từ 8 đến 100 ký tự.");
+    const passwordError = validateStrongPassword(newPassword);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -93,7 +96,7 @@ function ResetPassword() {
             <p className="form-category">SNEAKER STORE ACCOUNT</p>
             <h2 className="form-title">Đặt lại mật khẩu</h2>
             <p className="form-subtext">
-              Nhập mật khẩu mới (từ 8 đến 100 ký tự) cho tài khoản của bạn.
+              Nhập mật khẩu mới (8–100 ký tự, gồm chữ hoa, số và ký tự đặc biệt) cho tài khoản của bạn.
             </p>
           </div>
 
@@ -146,6 +149,7 @@ function ResetPassword() {
                     {showPassword ? "👁️‍🗨️" : "👁️"}
                   </button>
                 </div>
+                <PasswordChecklist password={newPassword} />
               </div>
 
               <div className="input-block">
