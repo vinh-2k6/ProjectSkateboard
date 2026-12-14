@@ -158,7 +158,7 @@ const Chatbot = () => {
             },
         ]);
 
-        const looksLikeCompare = /so sánh|so sanh|shopee|lazada|tiki|tiktok/i.test(userText);
+        const looksLikeCompare = /so sánh|so sanh|shopee|lazada|tiki|tiktok|supersports|mixsport|authentic shoes|jordan việt nam|myshoes|kingshoes|adidas việt nam|nike việt nam|bán lẻ/i.test(userText);
         setPendingType(
             imageToSend
                 ? 'OUTFIT_IMAGE_ANALYSIS'
@@ -618,7 +618,7 @@ const Chatbot = () => {
                                     {pendingType === 'OUTFIT_IMAGE_ANALYSIS'
                                         ? 'AI đang xem ảnh trang phục & chấm độ hợp với giày...'
                                         : pendingType === 'MARKETPLACE_COMPARISON'
-                                            ? 'Đang đối chiếu Shopee, Lazada, TikTok Shop...'
+                                            ? 'Đang đối chiếu các sàn & shop bán lẻ...'
                                             : pendingType === 'OUTFIT_RECOMMENDATION'
                                                 ? 'AI Stylist đang lên set đồ...'
                                                 : 'Đang soạn câu trả lời...'}

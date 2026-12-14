@@ -33,7 +33,7 @@ public class MarketComparisonService {
     private static final String CACHE_KEY_PREFIX = "market:compare:";
 
     private static final String DISCLAIMER_CATALOG =
-            "Giá ProjectSkateBoard lấy đúng trong kho của shop. Giá Shopee, Lazada, TikTok Shop lấy từ bản ghi đã lưu, có thể chưa phải giá đang bán. Voucher, phí ship và flash sale làm giá thực tế thay đổi — hãy mở link để kiểm tra.";
+            "Giá ProjectSkateBoard lấy đúng trong kho của shop. Giá các sàn TMĐT và shop bán lẻ lấy từ bản ghi đã lưu, có thể chưa phải giá đang bán. Voucher, phí ship và khuyến mãi làm giá thực tế thay đổi — hãy mở link để kiểm tra.";
 
     private static final String DISCLAIMER_ESTIMATE =
             "Giá ProjectSkateBoard lấy đúng trong kho của shop. Các sàn còn lại chưa có bản ghi giá: khoảng giá (nếu có) là ước lượng của AI, không phải giá realtime. Bấm link để xem giá, voucher và shop đang bán.";
@@ -42,6 +42,9 @@ public class MarketComparisonService {
             "so sánh giá", "so sanh gia", "so sánh", "so sanh",
             "đối chiếu", "doi chieu", "giá thị trường", "gia thi truong",
             "shopee", "lazada", "tiktok", "tik tok", "tiktok shop", "tiki",
+            "adidas việt nam", "adidas viet nam", "nike việt nam", "nike viet nam",
+            "supersports", "mixsport", "authentic shoes", "jordan việt nam", "jordan viet nam",
+            "myshoes", "kingshoes", "shop bán lẻ", "shop ban le", "bán lẻ", "ban le",
             "các sàn", "cac san", "sàn khác", "san khac",
             "giúp mình", "giup minh", "cho mình", "cho minh",
             "sản phẩm này", "san pham nay", "đôi này", "doi nay",
@@ -78,7 +81,7 @@ public class MarketComparisonService {
         boolean hasCatalog = offers.stream().anyMatch(offer -> "CATALOG".equals(offer.getSource()));
         String disclaimer = hasCatalog ? DISCLAIMER_CATALOG : DISCLAIMER_ESTIMATE;
 
-        String summary = fallbackSummary(product, hasCatalog);
+        String summary = fallbackSummary(product, offers, hasCatalog);
         String verdict = hasCatalog ? "Đối chiếu theo giá đã lưu" : "Mở sàn để xem giá thật";
         List<ComparisonRowDTO> comparisonRows = List.of();
 
@@ -95,7 +98,7 @@ public class MarketComparisonService {
                     verdict = aiVerdict;
                 }
                 mergePlatformNotes(offers, root.path("platforms"), product.getPrice(), hasCatalog);
-                comparisonRows = parseComparisonRows(root.path("comparisonRows"));
+                comparisonRows = parseComparisonRows(root.path("comparisonRows"), offers);
             }
         } catch (Exception e) {
             log.warn("Không gọi được AI để phân tích so sánh sàn: {}", e.getMessage());
@@ -192,7 +195,7 @@ public class MarketComparisonService {
                         .source("CATALOG")
                         .ours(false)
                         .build());
-            } else {
+            } else if (platform.isDefaultVisible()) {
                 offers.add(MarketplaceOfferDTO.builder()
                         .platform(platform.name())
                         .platformLabel(platform.getLabel())
@@ -302,13 +305,47 @@ public class MarketComparisonService {
             rows.append('\n');
         }
 
+        List<MarketplaceOfferDTO> externalOffers = offers.stream()
+                .filter(offer -> !offer.isOurs())
+                .toList();
+        String externalLabels = externalOffers.stream()
+                .map(MarketplaceOfferDTO::getPlatformLabel)
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("Shopee, Lazada, TikTok Shop");
+        String externalCodes = externalOffers.stream()
+                .map(offer -> "\"" + offer.getPlatform() + "\"")
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("\"SHOPEE\", \"LAZADA\", \"TIKTOK_SHOP\"");
+        StringBuilder rowPlatformsExample = new StringBuilder();
+        StringBuilder platformEntriesExample = new StringBuilder();
+        for (int i = 0; i < externalOffers.size(); i++) {
+            MarketplaceOfferDTO offer = externalOffers.get(i);
+            String comma = (i < externalOffers.size() - 1) ? "," : "";
+            rowPlatformsExample.append("        \"")
+                    .append(offer.getPlatform())
+                    .append("\": {\"value\": \"...\", \"status\": \"MATCH\"}")
+                    .append(comma).append('\n');
+            platformEntriesExample.append("    {\n")
+                    .append("      \"platform\": \"").append(offer.getPlatform()).append("\",\n")
+                    .append("      \"matched\": true,\n")
+                    .append("      \"priceMin\": null,\n")
+                    .append("      \"priceMax\": null,\n")
+                    .append("      \"highlights\": \"một câu tóm tắt độ khớp và giá\",\n")
+                    .append("      \"matchedPoints\": [\"Khớp công nghệ đệm...\", \"Đúng mã SP...\"],\n")
+                    .append("      \"differences\": [\"Khác chất liệu upper...\"],\n")
+                    .append("      \"extraInfo\": \"2-3 câu thông tin khác về sản phẩm trên ")
+                    .append(offer.getPlatformLabel())
+                    .append(" (độ uy tín, đánh giá/lượt bán, lưu ý voucher/phí ship/bảo hành).\"\n")
+                    .append("    }").append(comma).append('\n');
+        }
+
         String priceRule = hasCatalog
-                ? "Đã có dữ liệu thật CATALOG từ sàn. Không được bịa số khác."
+                ? "Đã có dữ liệu thật CATALOG từ sàn/shop bán lẻ. Không được bịa số khác."
                 : "Chưa có giá sàn ngoài. Không được đưa một mức giá exact. Nếu đủ tự tin, đưa priceMin và priceMax (VND, số nguyên) trong khoảng hợp lý quanh giá shop; nếu không chắc thì để null.";
 
         return """
                 Bạn là chuyên gia phân tích và đối chiếu sản phẩm của ProjectSkateBoard.
-                Khách muốn so sánh sản phẩm của shop với Shopee, Lazada, TikTok Shop, đồng thời xem bảng điểm khớp và thông tin khác về sản phẩm trên các sàn đó.
+                Khách muốn so sánh sản phẩm của shop với các sàn TMĐT và shop bán lẻ Việt Nam (%s), đồng thời xem bảng điểm khớp và thông tin khác về sản phẩm trên các kênh đó.
 
                 SẢN PHẨM SHOP (thông số & giá chuẩn của shop):
                 - Tên: %s
@@ -317,7 +354,7 @@ public class MarketComparisonService {
                 - Giá: %s VND
                 - Đặc điểm / Mô tả sản phẩm shop: %s
 
-                DỮ LIỆU ĐỐI CHIẾU TỪ CÁC SÀN:
+                DỮ LIỆU ĐỐI CHIẾU TỪ CÁC SÀN & SHOP BÁN LẺ:
                 %s
 
                 Câu hỏi khách: "%s"
@@ -326,67 +363,35 @@ public class MarketComparisonService {
 
                 QUY TẮC SO SÁNH:
                 1. SO KHỚP ĐẶC ĐIỂM (Feature Matching):
-                   - Đọc kỹ tiêu đề & thông số/mô tả trên sàn (nếu có) để đối chiếu với đặc điểm của shop (mã SP/phiên bản, công nghệ đệm, chất liệu thân, đế ngoài, trọng lượng/drop, phối màu).
-                   - Nếu sản phẩm trên sàn KHÔNG CÙNG PHIÊN BẢN hoặc KHÔNG KHỚP đặc điểm cốt lõi: gán "matched": false, ghi rõ điểm lệch trong "differences" và "highlights".
-                   - Nếu sản phẩm trên sàn TƯƠNG ĐỒNG đặc điểm: gán "matched": true, liệt kê rõ những điểm khớp vào "matchedPoints".
-                   - Nếu sàn nào nguồn=SEARCH (chưa có dữ liệu thông số/giá): gán "matched": null, giá trị ô trong bảng là "Chưa có dữ liệu" với status "UNKNOWN".
+                   - Đọc kỹ tiêu đề & thông số/mô tả trên từng kênh (nếu có) để đối chiếu với đặc điểm của shop (mã SP/phiên bản, công nghệ đệm, chất liệu thân, đế ngoài, trọng lượng/drop, phối màu).
+                   - Nếu sản phẩm KHÔNG CÙNG PHIÊN BẢN hoặc KHÔNG KHỚP đặc điểm cốt lõi: gán "matched": false, ghi rõ điểm lệch trong "differences" và "highlights".
+                   - Nếu sản phẩm TƯƠNG ĐỒNG đặc điểm: gán "matched": true, liệt kê rõ những điểm khớp vào "matchedPoints".
+                   - Nếu kênh nào nguồn=SEARCH (chưa có dữ liệu thông số/giá): gán "matched": null, giá trị ô trong bảng là "Chưa có dữ liệu" với status "UNKNOWN".
                 2. BẢNG SO SÁNH ĐIỂM KHỚP ("comparisonRows"):
                    - Tạo 4 đến 6 dòng tiêu chí cốt lõi phù hợp nhất với sản phẩm (ví dụ: "Phiên bản / Mã SP", "Công nghệ đệm", "Chất liệu thân (Upper)", "Đế ngoài / Độ bám", "Thông số (Trọng lượng / Drop / Màu)", "Giá niêm yết").
-                   - Với mỗi dòng, ghi "ourValue" ngắn gọn (3-10 từ) cho shop ProjectSkateBoard, và cho từng sàn ("SHOPEE", "LAZADA", "TIKTOK_SHOP") ghi:
-                     * "value": thông tin tương ứng trên sàn (ngắn gọn, súc tích)
+                   - Với mỗi dòng, ghi "ourValue" ngắn gọn (3-10 từ) cho shop ProjectSkateBoard, và cho ĐẦY ĐỦ từng kênh (%s) ghi:
+                     * "value": thông tin tương ứng trên kênh đó (ngắn gọn, súc tích)
                      * "status": "MATCH" (khớp hoàn toàn), "PARTIAL" (khớp một phần), "MISMATCH" (khác/thiếu), hoặc "UNKNOWN" (chưa có dữ liệu).
-                3. THÔNG TIN KHÁC VỀ SẢN PHẨM TRÊN CÁC SÀN ("extraInfo", "matchedPoints", "differences"):
-                   - Dưới bảng, khách hàng muốn xem thêm thông tin khác về sản phẩm của các sàn khác: hãy tổng hợp vào "extraInfo" (2-3 câu) cho từng sàn gồm: phân loại/tình trạng phiên bản đang bán, đánh giá uy tín (rating/lượt bán nếu có), điểm mạnh/rủi ro hoặc lưu ý về bảo hành, đổi size, voucher/phí ship so với mua tại ProjectSkateBoard.
+                3. THÔNG TIN KHÁC VỀ SẢN PHẨM ("extraInfo", "matchedPoints", "differences"):
+                   - Dưới bảng, hãy tổng hợp vào "extraInfo" (2-3 câu) cho từng kênh gồm: phân loại/tình trạng phiên bản đang bán, đánh giá uy tín (rating/lượt bán nếu có), điểm mạnh/rủi ro hoặc lưu ý về bảo hành, đổi size, voucher/phí ship so với mua tại ProjectSkateBoard.
 
                 Trả về DUY NHẤT JSON:
                 {
-                  "summary": "3-5 câu tiếng Việt, xưng mình-bạn. Tóm tắt ngắn gọn các điểm khớp chính giữa shop và từng sàn, chênh lệch giá và lời khuyên chọn mua.",
-                  "verdict": "một câu ngắn gọn (ví dụ: 'Lazada & TikTok Shop khớp thông số, Shopee khác bản')",
+                  "summary": "3-5 câu tiếng Việt, xưng mình-bạn. Tóm tắt ngắn gọn các điểm khớp chính giữa shop và từng sàn/shop bán lẻ, chênh lệch giá và lời khuyên chọn mua.",
+                  "verdict": "một câu ngắn gọn (ví dụ: 'adidas VN & Supersports khớp chuẩn, một số nơi khác bản')",
                   "comparisonRows": [
                     {
                       "criterion": "Phiên bản / Mã SP",
                       "ourValue": "...",
                       "platforms": {
-                        "SHOPEE": {"value": "...", "status": "MATCH"},
-                        "LAZADA": {"value": "...", "status": "MISMATCH"},
-                        "TIKTOK_SHOP": {"value": "...", "status": "PARTIAL"}
-                      }
+                %s      }
                     }
                   ],
                   "platforms": [
-                    {
-                      "platform": "SHOPEE",
-                      "matched": true,
-                      "priceMin": null,
-                      "priceMax": null,
-                      "highlights": "một câu tóm tắt độ khớp và giá",
-                      "matchedPoints": ["Khớp công nghệ đệm...", "Đúng mã SP..."],
-                      "differences": ["Khác chất liệu upper..."],
-                      "extraInfo": "2-3 câu thông tin khác về sản phẩm trên Shopee (độ uy tín, đánh giá/lượt bán, lưu ý voucher/phí ship/bảo hành)."
-                    },
-                    {
-                      "platform": "LAZADA",
-                      "matched": true,
-                      "priceMin": null,
-                      "priceMax": null,
-                      "highlights": "...",
-                      "matchedPoints": [],
-                      "differences": [],
-                      "extraInfo": "..."
-                    },
-                    {
-                      "platform": "TIKTOK_SHOP",
-                      "matched": true,
-                      "priceMin": null,
-                      "priceMax": null,
-                      "highlights": "...",
-                      "matchedPoints": [],
-                      "differences": [],
-                      "extraInfo": "..."
-                    }
-                  ]
+                %s  ]
                 }
                 """.formatted(
+                externalLabels,
                 product.getName(),
                 brand,
                 category,
@@ -394,7 +399,10 @@ public class MarketComparisonService {
                 product.getDescription() == null ? "Chưa có mô tả" : product.getDescription(),
                 rows,
                 userMessage == null ? "So sánh giá giúp mình" : userMessage,
-                priceRule
+                priceRule,
+                externalCodes,
+                rowPlatformsExample,
+                platformEntriesExample
         );
     }
 
@@ -411,11 +419,14 @@ public class MarketComparisonService {
         return list;
     }
 
-    private List<ComparisonRowDTO> parseComparisonRows(JsonNode rowsNode) {
+    private List<ComparisonRowDTO> parseComparisonRows(JsonNode rowsNode, List<MarketplaceOfferDTO> offers) {
         List<ComparisonRowDTO> result = new ArrayList<>();
         if (rowsNode == null || !rowsNode.isArray()) {
             return result;
         }
+        List<MarketplaceOfferDTO> externalOffers = offers.stream()
+                .filter(offer -> !offer.isOurs())
+                .toList();
         for (JsonNode rowNode : rowsNode) {
             String criterion = rowNode.path("criterion").asText("").trim();
             String ourValue = rowNode.path("ourValue").asText("").trim();
@@ -424,15 +435,16 @@ public class MarketComparisonService {
             }
             Map<String, ComparisonCellDTO> cells = new LinkedHashMap<>();
             JsonNode platformsNode = rowNode.path("platforms");
-            for (MarketplacePlatform platform : MarketplacePlatform.values()) {
-                JsonNode cellNode = platformsNode.path(platform.name());
+            for (MarketplaceOfferDTO offer : externalOffers) {
+                String platformCode = offer.getPlatform();
+                JsonNode cellNode = platformsNode.path(platformCode);
                 String val = cellNode.path("value").asText("").trim();
                 String status = normalizeStatus(cellNode.path("status").asText("UNKNOWN"));
                 if (val.isBlank()) {
                     val = "Chưa rõ";
                     status = "UNKNOWN";
                 }
-                cells.put(platform.name(), ComparisonCellDTO.builder()
+                cells.put(platformCode, ComparisonCellDTO.builder()
                         .value(val)
                         .status(status)
                         .build());
@@ -590,14 +602,19 @@ public class MarketComparisonService {
         }
     }
 
-    private String fallbackSummary(ProductResponseDTO product, boolean hasCatalog) {
+    private String fallbackSummary(ProductResponseDTO product, List<MarketplaceOfferDTO> offers, boolean hasCatalog) {
         String price = product.getPrice() == null ? "liên hệ" : String.format("%,d đ", product.getPrice());
+        String externalLabels = offers.stream()
+                .filter(offer -> !offer.isOurs())
+                .map(MarketplaceOfferDTO::getPlatformLabel)
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("Shopee, Lazada, TikTok Shop");
         if (hasCatalog) {
             return "Mình đối chiếu " + product.getName() + " giá " + price
-                    + " trên ProjectSkateBoard với bản ghi Shopee, Lazada, TikTok Shop đang lưu. Bạn mở từng link để xem voucher và phí ship trước khi chốt.";
+                    + " trên ProjectSkateBoard với bản ghi " + externalLabels + " đang lưu. Bạn mở từng link để xem voucher và phí ship trước khi chốt.";
         }
         return "Mình lấy giá " + product.getName() + " trên ProjectSkateBoard là " + price
-                + ". Shopee, Lazada, TikTok Shop chưa có bản ghi giá trong hệ thống, nên mình để link tìm đúng mẫu để bạn xem giá đang bán.";
+                + ". " + externalLabels + " chưa có bản ghi giá trong hệ thống, nên mình để link tìm đúng mẫu để bạn xem giá đang bán.";
     }
 
     private String cacheKey(ProductResponseDTO product, List<MarketplaceListing> listings) {

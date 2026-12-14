@@ -6,9 +6,17 @@ const PLATFORM_STYLE = {
     LAZADA: 'bg-blue-600 text-white',
     TIKI: 'bg-sky-500 text-white',
     TIKTOK_SHOP: 'bg-gray-900 text-white',
+    ADIDAS_VN: 'bg-neutral-900 text-white',
+    NIKE_VN: 'bg-zinc-800 text-white',
+    SUPERSPORTS: 'bg-emerald-600 text-white',
+    MIXSPORT: 'bg-teal-600 text-white',
+    AUTHENTIC_SHOES: 'bg-purple-600 text-white',
+    JORDAN_VN: 'bg-red-600 text-white',
+    MYSHOES_VN: 'bg-indigo-600 text-white',
+    KINGSHOES_VN: 'bg-amber-600 text-white',
 };
 
-const EXTERNAL_PLATFORMS = [
+const DEFAULT_EXTERNAL_PLATFORMS = [
     { key: 'SHOPEE', label: 'Shopee' },
     { key: 'LAZADA', label: 'Lazada' },
     { key: 'TIKTOK_SHOP', label: 'TikTok Shop' },
@@ -74,6 +82,12 @@ const MarketComparisonCard = ({ comparison }) => {
     const lowest = exactPrices.length > 1 ? Math.min(...exactPrices) : null;
 
     const rows = comparison.comparisonRows || [];
+    const externalColumns = externalOffers.length > 0
+        ? externalOffers.map((offer) => ({
+            key: offer.platform,
+            label: offer.platformLabel || offer.platform,
+        }))
+        : DEFAULT_EXTERNAL_PLATFORMS;
 
     return (
         <div className="w-full mt-1 rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden text-xs">
@@ -140,7 +154,7 @@ const MarketComparisonCard = ({ comparison }) => {
                                     <th className="py-2 px-2.5 font-semibold bg-amber-50/70 text-gray-900 min-w-[115px]">
                                         Sàn của bạn
                                     </th>
-                                    {EXTERNAL_PLATFORMS.map((plat) => (
+                                    {externalColumns.map((plat) => (
                                         <th key={plat.key} className="py-2 px-2.5 font-semibold min-w-[115px]">
                                             {plat.label}
                                         </th>
@@ -156,7 +170,7 @@ const MarketComparisonCard = ({ comparison }) => {
                                         <td className="py-2 px-2.5 text-gray-900 font-medium bg-amber-50/30">
                                             {row.ourValue}
                                         </td>
-                                        {EXTERNAL_PLATFORMS.map((plat) => {
+                                        {externalColumns.map((plat) => {
                                             const cell = row.platforms?.[plat.key] || { value: '—', status: 'UNKNOWN' };
                                             const badge = STATUS_BADGE[cell.status] || STATUS_BADGE.UNKNOWN;
                                             return (

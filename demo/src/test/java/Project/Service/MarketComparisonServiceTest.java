@@ -263,6 +263,57 @@ class MarketComparisonServiceTest {
         assertThat(shopee.getExtraInfo()).contains("4.9 sao");
     }
 
+    @Test
+    void compare_shouldIncludeSavedVietnameseRetailShopsWithoutAddingEmptyRetailers() {
+        ProductResponseDTO product = sampleProduct();
+        MarketplaceListing supersports = new MarketplaceListing();
+        supersports.setPlatform(MarketplacePlatform.SUPERSPORTS);
+        supersports.setListingTitle("Supersports VN | Nike Dunk Low Chính Hãng");
+        supersports.setPrice(2_450_000);
+        supersports.setRating(4.8);
+        supersports.setSoldCount(90);
+        supersports.setDescription("Da thật cao cấp, bảo hành 6 tháng");
+
+        MarketplaceListing authentic = new MarketplaceListing();
+        authentic.setPlatform(MarketplacePlatform.AUTHENTIC_SHOES);
+        authentic.setListingTitle("Authentic Shoes | Nike Dunk Low");
+        authentic.setPrice(2_390_000);
+        authentic.setRating(4.9);
+        authentic.setSoldCount(55);
+        authentic.setDescription("Da thật chính hãng fullbox");
+
+        when(productService.fetchProductById(1)).thenReturn(product);
+        when(listingRepository.findByProduct_Id(1)).thenReturn(List.of(supersports, authentic));
+        when(geminiService.chat(anyString())).thenReturn("""
+                {
+                  "summary": "Supersports và Authentic Shoes đều có dữ liệu khớp.",
+                  "verdict": "Khớp chuẩn hãng",
+                  "comparisonRows": [
+                    {
+                      "criterion": "Chất liệu",
+                      "ourValue": "Da thật",
+                      "platforms": {
+                        "SHOPEE": {"value": "Chưa có dữ liệu", "status": "UNKNOWN"},
+                        "LAZADA": {"value": "Chưa có dữ liệu", "status": "UNKNOWN"},
+                        "TIKTOK_SHOP": {"value": "Chưa có dữ liệu", "status": "UNKNOWN"},
+                        "SUPERSPORTS": {"value": "Da thật cao cấp", "status": "MATCH"},
+                        "AUTHENTIC_SHOES": {"value": "Da thật fullbox", "status": "MATCH"}
+                      }
+                    }
+                  ],
+                  "platforms": []
+                }
+                """);
+
+        MarketComparisonResponseDTO result = service.compare(1, "So sánh với Supersports và Authentic Shoes");
+
+        assertThat(result.getOffers()).extracting(MarketplaceOfferDTO::getPlatform)
+                .containsExactly("PROJECT_SKATEBOARD", "SHOPEE", "LAZADA", "TIKTOK_SHOP", "SUPERSPORTS", "AUTHENTIC_SHOES");
+        assertThat(offer(result, "SUPERSPORTS").getSource()).isEqualTo("CATALOG");
+        assertThat(offer(result, "AUTHENTIC_SHOES").getPlatformLabel()).isEqualTo("Authentic Shoes");
+        assertThat(result.getComparisonRows().get(0).getPlatforms()).containsKeys("SUPERSPORTS", "AUTHENTIC_SHOES");
+    }
+
     private ProductResponseDTO sampleProduct() {
         ProductResponseDTO product = new ProductResponseDTO();
         product.setId(1);

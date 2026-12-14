@@ -127,7 +127,17 @@ public class ChatService {
                 || lower.contains("tiki")
                 || lower.contains("tiktok")
                 || lower.contains("tik tok")
+                || lower.contains("supersports")
+                || lower.contains("mixsport")
+                || lower.contains("authentic shoes")
+                || lower.contains("jordan việt nam")
+                || lower.contains("jordan viet nam")
+                || lower.contains("myshoes")
+                || lower.contains("kingshoes")
+                || lower.contains("adidas việt nam")
+                || lower.contains("nike việt nam")
                 || lower.contains("sàn khác")
+                || lower.contains("bán lẻ")
                 || lower.contains("giá thị trường")
                 || lower.contains("gia thi truong");
     }
