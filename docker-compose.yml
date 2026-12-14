@@ -2,6 +2,7 @@ services:
   db:
     image: mysql:8.4
     container_name: skateboard-db
+    profiles: ["docker-db"]
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
@@ -54,10 +55,10 @@ services:
       - maven_cache:/root/.m2
     environment:
       SERVER_PORT: 8091
-      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/${MYSQL_DATABASE}
+      SPRING_DATASOURCE_URL: jdbc:mysql://host.docker.internal:3306/${MYSQL_DATABASE}?useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
-      MYSQL_HOST: db
+      MYSQL_HOST: host.docker.internal
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
@@ -72,11 +73,11 @@ services:
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
       APP_FRONTEND_URL: http://localhost:5000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8091:8091"
     depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
 
