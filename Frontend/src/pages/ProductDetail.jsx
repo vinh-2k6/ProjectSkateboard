@@ -17,8 +17,10 @@ export default function ProductDetail() {
   const [selectedSize, setSelectedSize] = useState(39);
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState(null);
+  const [isSizeChartOpen, setIsSizeChartOpen] = useState(false);
 
   const DEFAULT_IMAGE = "https://images.unsplash.com/photo-1542291026-7eec264c27ff";
+  const SIZE_CHART_IMAGE = "/images/shoe-size-chart.jpg";
 
   useEffect(() => {
     const fetchProduct = async () => {
@@ -42,6 +44,17 @@ export default function ProductDetail() {
       fetchProduct();
     }
   }, [id]);
+
+  useEffect(() => {
+    if (!isSizeChartOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsSizeChartOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSizeChartOpen]);
 
   const selectedSizeInfo = product?.sizeDetails?.find((s) => s.size === selectedSize);
   const currentSizeStock = selectedSizeInfo && selectedSizeInfo.quantity !== undefined
@@ -161,6 +174,34 @@ export default function ProductDetail() {
                 {selectedSize ? `Hết hàng (Size ${selectedSize})` : 'Hết hàng'}
               </span>
             )}
+          </div>
+
+          {/* Bảng hướng dẫn chọn size giày */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-gray-800">
+                Bảng hướng dẫn chọn size giày
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsSizeChartOpen(true)}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline"
+              >
+                Phóng to ảnh
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsSizeChartOpen(true)}
+              aria-label="Phóng to bảng hướng dẫn chọn size giày"
+              className="w-full block rounded-2xl border border-gray-200 bg-white overflow-hidden shadow-sm hover:shadow-md hover:border-gray-300 transition cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-black"
+            >
+              <img
+                src={SIZE_CHART_IMAGE}
+                alt="Bảng quy đổi size giày từ 39 đến 43 theo chiều dài và chiều rộng chân (cm)"
+                className="w-full h-auto max-h-60 object-contain mx-auto"
+              />
+            </button>
           </div>
 
           {/* Chọn kích thước giày (Size) */}
@@ -285,6 +326,41 @@ export default function ProductDetail() {
 
       {/* Khu vực Đánh giá và Bình luận sản phẩm */}
       <ProductReviews productId={product.id || id} />
+
+      {/* Modal phóng to bảng chọn size giày */}
+      {isSizeChartOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setIsSizeChartOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bảng quy đổi size giày"
+        >
+          <div
+            className="relative max-w-3xl w-full bg-white rounded-2xl p-3 sm:p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100">
+              <h3 className="text-sm sm:text-base font-bold text-gray-900">
+                Bảng hướng dẫn chọn size giày (EU 39 - 43)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsSizeChartOpen(false)}
+                aria-label="Đóng bảng size"
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold flex items-center justify-center transition"
+              >
+                ✕
+              </button>
+            </div>
+            <img
+              src={SIZE_CHART_IMAGE}
+              alt="Bảng quy đổi size giày từ 39 đến 43 theo chiều dài và chiều rộng chân (cm)"
+              className="w-full h-auto max-h-[80vh] object-contain rounded-xl"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
