@@ -41,16 +41,28 @@ public class MarketComparisonService {
     private static final List<String> NOISE_PHRASES = List.of(
             "so sánh giá", "so sanh gia", "so sánh", "so sanh",
             "đối chiếu", "doi chieu", "giá thị trường", "gia thi truong",
+            "thị trường", "thi truong",
             "shopee", "lazada", "tiktok", "tik tok", "tiktok shop", "tiki",
             "adidas việt nam", "adidas viet nam", "nike việt nam", "nike viet nam",
             "supersports", "mixsport", "authentic shoes", "jordan việt nam", "jordan viet nam",
             "myshoes", "kingshoes", "shop bán lẻ", "shop ban le", "bán lẻ", "ban le",
-            "các sàn", "cac san", "sàn khác", "san khac",
-            "giúp mình", "giup minh", "cho mình", "cho minh",
-            "sản phẩm này", "san pham nay", "đôi này", "doi nay",
-            "giày này", "giay nay",
-            "với", "voi", "trên", "giữa", "giua", "và", "va", "hoặc", "hoac",
-            "giá", "gia", "ở", "o", "nhé", "nhe", "giúp", "giup", "mình", "minh",
+            "projectskateboard", "project skateboard", "sneaker store", "cửa hàng", "cua hang",
+            "các sàn", "cac san", "sàn khác", "san khac", "sàn", "san", "khác", "khac",
+            "giúp mình", "giup minh", "cho mình", "cho minh", "giúp em", "giup em", "cho em",
+            "sản phẩm này", "san pham nay", "đôi này", "doi nay", "mẫu này", "mau nay",
+            "giày này", "giay nay", "được không", "duoc khong",
+            "bao nhiêu", "bao nhieu", "thế nào", "the nao", "ra sao", "hiện tại", "hien tai",
+            "rẻ hơn", "re hon", "đắt hơn", "dat hon", "chênh lệch", "chenh lech",
+            "kiểm tra", "kiem tra", "shop ơi", "shop oi", "bạn ơi", "ban oi",
+            "giá bán", "gia ban",
+            "với", "voi", "trên", "tren", "giữa", "giua", "và", "va", "hoặc", "hoac",
+            "giá", "gia", "ở", "nhé", "nhe", "nhỉ", "nhi", "ạ",
+            "hãy", "hay", "cho", "xem", "tìm", "tim", "check", "hộ", "ho",
+            "giùm", "gium", "nhờ", "nho", "thử", "thu", "đi", "di", "nào", "nao",
+            "cần", "can", "muốn", "muon", "mẫu", "mau", "đôi", "doi",
+            "chiếc", "chiec", "cái", "cai", "này", "nay", "kia", "đó", "do",
+            "giúp", "giup", "mình", "minh", "em", "anh", "chị", "chi", "bạn", "ban",
+            "các", "cac", "những", "nhung", "mấy", "may", "ko",
             "marketplace", "shop"
     );
 
@@ -131,22 +143,22 @@ public class MarketComparisonService {
             return null;
         }
         List<ProductResponseDTO> found = productService.searchProducts(keyword, null, null, null, null);
-        if (found == null || found.isEmpty()) {
-            return null;
+        if (found != null && !found.isEmpty()) {
+            if (found.size() == 1) {
+                return found.get(0);
+            }
+            ProductResponseDTO best = ProductMessageMatcher.findBestMatch(found, userMessage, false);
+            return best != null ? best : found.get(0);
         }
-        return found.get(0);
+        return ProductMessageMatcher.findMentionedProduct(productService, userMessage);
     }
 
     String extractKeyword(String message) {
         if (message == null || message.isBlank()) {
             return null;
         }
-        String cleaned = message.toLowerCase(Locale.ROOT);
-        for (String phrase : NOISE_PHRASES) {
-            cleaned = cleaned.replace(phrase, " ");
-        }
-        cleaned = cleaned.replaceAll("[^\\p{L}\\p{N}\\s]", " ").replaceAll("\\s+", " ").trim();
-        if (cleaned.length() < 2) {
+        String cleaned = ProductMessageMatcher.stripNoisePhrases(message, NOISE_PHRASES);
+        if (cleaned.length() < 2 || ProductMessageMatcher.isOnlyGenericProductWords(cleaned)) {
             return null;
         }
         return cleaned;

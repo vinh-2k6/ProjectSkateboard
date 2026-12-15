@@ -87,6 +87,14 @@ public class ChatService {
             return consultProductDetail(productId, message);
         }
 
+        // 4b. Nếu không có productId nhưng khách nhắc đích danh một sản phẩm trong shop
+        if (!isMultiFilterSearchIntent(message)) {
+            ProductResponseDTO mentioned = ProductMessageMatcher.findMentionedProduct(productService, message);
+            if (mentioned != null && mentioned.getId() != null) {
+                return consultProductDetail(mentioned, message);
+            }
+        }
+
         // 5. Luồng chung khi không có productId: Phân tích tìm kiếm hoặc chat thông thường
         return handleGeneralChat(message);
     }
@@ -159,42 +167,33 @@ public class ChatService {
     public ChatResponseDTO consultProductDetail(Integer productId, String userMessage) {
         try {
             ProductResponseDTO product = productService.fetchProductById(productId);
+            return consultProductDetail(product, userMessage);
+        } catch (Exception e) {
+            log.error("Lỗi khi tư vấn chi tiết sản phẩm id={}: {}", productId, e.getMessage());
+            return handleGeneralChat(userMessage);
+        }
+    }
 
-            String brandName = product.getBrand() != null ? product.getBrand().getName() : "ProjectSkateBoard";
-            String categoryName = product.getCategory() != null ? product.getCategory().getName() : "Không xác định";
-            String stockStatus = (product.getQuantity() != null && product.getQuantity() > 0)
-                    ? "Còn hàng (" + product.getQuantity() + " sản phẩm)"
-                    : "Tạm hết hàng";
-            String formattedPrice = product.getPrice() != null
-                    ? String.format("%,d VNĐ", product.getPrice())
-                    : "Liên hệ";
+    private ChatResponseDTO consultProductDetail(ProductResponseDTO product, String userMessage) {
+        try {
+            String detailsBlock = ProductMessageMatcher.formatProductDetailsForPrompt(product);
 
             String prompt = """
                     Bạn là chuyên viên tư vấn bán hàng chuyên nghiệp, am hiểu và nhiệt tình của cửa hàng ProjectSkateBoard.
-                    Khách hàng đang xem và hỏi về sản phẩm cụ thể sau:
-                    - Tên sản phẩm: %s
-                    - Thương hiệu: %s
-                    - Danh mục: %s
-                    - Giá bán: %s
-                    - Tình trạng: %s
-                    - Mô tả chi tiết: %s
+                    Khách hàng đang hỏi về sản phẩm cụ thể sau:
+                    %s
 
                     Câu hỏi của khách hàng:
                     "%s"
 
                     QUY TẮC TƯ VẤN:
                     1. Trả lời trực tiếp, thân thiện, xưng hô "mình" - "bạn" (hoặc "ProjectSkateBoard").
-                    2. Đánh giá ưu điểm, công dụng, độ phù hợp (ví dụ: người mới bắt đầu hay dân chuyên, phong cách đi kèm, độ bền) dựa trên thông tin sản phẩm trên.
-                    3. Tuyệt đối KHÔNG tự bịa đặt thông số kỹ thuật hoặc giá bán khác với thông tin đã cung cấp.
+                    2. Đánh giá ưu điểm, công dụng, độ phù hợp (ví dụ: người mới bắt đầu hay dân chuyên, phong cách đi kèm, độ bền), giá bán và tình trạng size dựa trên thông tin sản phẩm trên.
+                    3. Tuyệt đối KHÔNG tự bịa đặt thông số kỹ thuật, size còn hàng hoặc giá bán khác với thông tin đã cung cấp.
                     4. Nếu khách hàng hỏi những chi tiết không có trong mô tả, hãy trung thực trả lời và gợi ý khách nhắn tin fanpage hoặc liên hệ hotline để được nhân viên hỗ trợ trực tiếp.
                     5. Trả lời bằng tiếng Việt, ngắn gọn, súc tích và dễ đọc.
                     """.formatted(
-                    product.getName(),
-                    brandName,
-                    categoryName,
-                    formattedPrice,
-                    stockStatus,
-                    product.getDescription() != null ? product.getDescription() : "Chưa có mô tả chi tiết",
+                    detailsBlock,
                     (userMessage != null && !userMessage.isBlank()) ? userMessage : "Tư vấn chi tiết về sản phẩm này giúp mình nhé."
             );
 
@@ -208,9 +207,30 @@ public class ChatService {
                     .build();
 
         } catch (Exception e) {
-            log.error("Lỗi khi tư vấn chi tiết sản phẩm id={}: {}", productId, e.getMessage());
+            log.error("Lỗi khi tư vấn chi tiết sản phẩm id={}: {}", product != null ? product.getId() : null, e.getMessage());
             return handleGeneralChat(userMessage);
         }
+    }
+
+    private boolean isMultiFilterSearchIntent(String message) {
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        String lower = message.toLowerCase();
+        return lower.contains("dưới ")
+                || lower.contains("trên ")
+                || (lower.contains("từ ") && lower.contains("đến "))
+                || lower.contains("triệu")
+                || lower.contains("ngàn")
+                || lower.contains("nghìn")
+                || lower.contains("các mẫu")
+                || lower.contains("những mẫu")
+                || lower.contains("những đôi")
+                || lower.contains("các đôi")
+                || lower.contains("danh sách")
+                || lower.contains("rẻ nhất")
+                || lower.contains("đắt nhất")
+                || lower.contains("bán chạy");
     }
 
     private ChatResponseDTO handleGeneralChat(String message) {
@@ -263,13 +283,40 @@ public class ChatService {
                 criteria.getCategory()
         );
 
+        if ((products == null || products.isEmpty())
+                && criteria.getMinPrice() == null
+                && criteria.getMaxPrice() == null) {
+            String fallbackQuery = (criteria.getKeyword() != null && !criteria.getKeyword().isBlank())
+                    ? criteria.getKeyword()
+                    : message;
+            products = ProductMessageMatcher.findMatchingProducts(
+                    productService,
+                    fallbackQuery,
+                    criteria.getBrand(),
+                    criteria.getCategory()
+            );
+        }
+
         StringBuilder productInfo = new StringBuilder();
         for (ProductResponseDTO product : products) {
             productInfo.append("- ")
                     .append(product.getName())
                     .append(" - ")
                     .append(product.getPrice())
-                    .append(" VND\n");
+                    .append(" VND");
+            if (product.getBrand() != null && product.getBrand().getName() != null) {
+                productInfo.append(" | Thương hiệu: ").append(product.getBrand().getName());
+            }
+            if (product.getCategory() != null && product.getCategory().getName() != null) {
+                productInfo.append(" | Danh mục: ").append(product.getCategory().getName());
+            }
+            if (product.getQuantity() != null) {
+                productInfo.append(" | Kho: ").append(product.getQuantity() > 0 ? ("Còn " + product.getQuantity()) : "Hết hàng");
+            }
+            if (product.getDescription() != null && !product.getDescription().isBlank()) {
+                productInfo.append(" | Mô tả: ").append(product.getDescription());
+            }
+            productInfo.append("\n");
         }
 
         String prompt = """

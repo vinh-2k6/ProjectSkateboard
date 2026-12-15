@@ -54,7 +54,7 @@ public class OutfitStylistService {
             return buildInvalidImageResponse(productId, preferredStyle, occasion, e.getMessage());
         }
 
-        ProductResponseDTO shoe = resolveShoe(productId);
+        ProductResponseDTO shoe = resolveShoe(productId, userMessage);
         List<ProductResponseDTO> catalogShoes = List.of();
         String shoeContext;
         if (shoe != null) {
@@ -139,31 +139,14 @@ public class OutfitStylistService {
      * Tư vấn phối đồ hoàn chỉnh dựa trên sản phẩm (giày/ván) và yêu cầu của người dùng
      */
     public OutfitResponseDTO generateOutfit(Integer productId, String userMessage, String preferredStyle, String occasion) {
-        ProductResponseDTO shoe = null;
-        if (productId != null) {
-            try {
-                shoe = productService.fetchProductById(productId);
-            } catch (Exception e) {
-                log.warn("Không tìm thấy sản phẩm id={}, sẽ tạo outfit tự do: {}", productId, e.getMessage());
-            }
-        }
+        ProductResponseDTO shoe = resolveShoe(productId, userMessage);
 
         String shoeContext = "";
         if (shoe != null) {
             shoeContext = """
                     ĐÔI GIÀY CHỦ ĐẠO CẦN PHỐI ĐỒ:
-                    - Tên sản phẩm: %s
-                    - Thương hiệu: %s
-                    - Danh mục: %s
-                    - Giá: %s VNĐ
-                    - Mô tả/Đặc điểm: %s
-                    """.formatted(
-                    shoe.getName(),
-                    shoe.getBrand() != null ? shoe.getBrand().getName() : "ProjectSkateBoard",
-                    shoe.getCategory() != null ? shoe.getCategory().getName() : "Sneaker",
-                    shoe.getPrice() != null ? String.format("%,d", shoe.getPrice()) : "Liên hệ",
-                    shoe.getDescription() != null ? shoe.getDescription() : "Giày thể thao"
-            );
+                    %s
+                    """.formatted(ProductMessageMatcher.formatProductDetailsForPrompt(shoe));
         } else {
             shoeContext = "Khách hàng muốn tư vấn phối đồ phong cách thời trang thể thao / sneaker / streetwear nói chung.";
         }
@@ -223,16 +206,19 @@ public class OutfitStylistService {
         }
     }
 
+    private ProductResponseDTO resolveShoe(Integer productId, String userMessage) {
+        if (productId != null) {
+            try {
+                return productService.fetchProductById(productId);
+            } catch (Exception e) {
+                log.warn("Không tìm thấy sản phẩm id={}, sẽ thử tìm theo tên trong tin nhắn: {}", productId, e.getMessage());
+            }
+        }
+        return ProductMessageMatcher.findMentionedProduct(productService, userMessage);
+    }
+
     private ProductResponseDTO resolveShoe(Integer productId) {
-        if (productId == null) {
-            return null;
-        }
-        try {
-            return productService.fetchProductById(productId);
-        } catch (Exception e) {
-            log.warn("Không tìm thấy sản phẩm id={}, sẽ chọn giày từ danh mục shop: {}", productId, e.getMessage());
-            return null;
-        }
+        return resolveShoe(productId, null);
     }
 
     private List<ProductResponseDTO> fetchCandidateShoes() {

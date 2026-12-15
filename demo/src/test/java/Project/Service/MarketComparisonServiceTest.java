@@ -169,6 +169,53 @@ class MarketComparisonServiceTest {
     }
 
     @Test
+    void compare_shouldNotCorruptProductNamesContainingOOrVaAndShouldStripFillerWords() {
+        ProductResponseDTO supernova = new ProductResponseDTO();
+        supernova.setId(9);
+        supernova.setName("Giày chạy bộ adidas Supernova Rise 3");
+        supernova.setPrice(3_800_000);
+        supernova.setQuantity(5);
+
+        when(productService.searchProducts(eq("giày chạy bộ adidas supernova rise 3"), isNull(), isNull(), isNull(), isNull()))
+                .thenReturn(List.of(supernova));
+        when(listingRepository.findByProduct_Id(9)).thenReturn(List.of());
+        when(geminiService.chat(anyString())).thenThrow(new RuntimeException("gemini down"));
+
+        MarketComparisonResponseDTO result = service.compare(
+                null,
+                "hãy so sánh giày chạy bộ adidas supernova rise 3 với các sàn khác"
+        );
+
+        assertThat(result.isResolved()).isTrue();
+        assertThat(result.getProduct().getId()).isEqualTo(9);
+        assertThat(result.getProduct().getName()).isEqualTo("Giày chạy bộ adidas Supernova Rise 3");
+    }
+
+    @Test
+    void compare_shouldFallbackToTokenMatchingWhenDirectSearchMisses() {
+        ProductResponseDTO supernova = new ProductResponseDTO();
+        supernova.setId(9);
+        supernova.setName("Giày chạy bộ adidas Supernova Rise 3");
+        supernova.setPrice(3_800_000);
+        supernova.setQuantity(5);
+
+        when(productService.searchProducts(eq("giày adidas supernova rise 3"), isNull(), isNull(), isNull(), isNull()))
+                .thenReturn(List.of());
+        when(productService.searchProducts(isNull(), isNull(), isNull(), isNull(), isNull()))
+                .thenReturn(List.of(sampleProduct(), supernova));
+        when(listingRepository.findByProduct_Id(9)).thenReturn(List.of());
+        when(geminiService.chat(anyString())).thenThrow(new RuntimeException("gemini down"));
+
+        MarketComparisonResponseDTO result = service.compare(
+                null,
+                "so sánh giày adidas supernova rise 3 với các sàn khác"
+        );
+
+        assertThat(result.isResolved()).isTrue();
+        assertThat(result.getProduct().getId()).isEqualTo(9);
+    }
+
+    @Test
     void compare_shouldReuseCachedResult() {
         ProductResponseDTO product = sampleProduct();
         when(productService.fetchProductById(1)).thenReturn(product);

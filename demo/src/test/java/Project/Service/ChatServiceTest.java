@@ -361,4 +361,30 @@ class ChatServiceTest {
         assertThat(result.getProducts()).containsExactly(shoe);
         verify(outfitStylistService).generateOutfitWithImage(7, "Bộ này hợp giày không?", null, null, "AQID", "image/jpeg");
     }
+
+    @Test
+    void chat_shouldConsultProductDetailWithoutProductIdWhenMessageNamesSpecificProduct() {
+        ProductResponseDTO supernova = new ProductResponseDTO();
+        supernova.setId(9);
+        supernova.setName("Giày chạy bộ adidas Supernova Rise 3");
+        supernova.setPrice(3_800_000);
+        supernova.setQuantity(5);
+        supernova.setDescription("Đệm Dreamstrike+ êm ái");
+
+        when(productService.searchProducts(null, null, null, null, null))
+                .thenReturn(List.of(supernova));
+        when(geminiService.chat(anyString()))
+                .thenReturn("Mẫu adidas Supernova Rise 3 giá 3.800.000 VNĐ, hiện còn 5 sản phẩm.");
+
+        ChatRequestDTO request = new ChatRequestDTO();
+        request.setMessage("Cho mình xem chi tiết giày chạy bộ adidas supernova rise 3");
+        request.setProductId(null);
+
+        ChatResponseDTO result = chatService.chat(request);
+
+        assertThat(result.getType()).isEqualTo(MessageType.PRODUCT_DETAIL);
+        assertThat(result.getProducts()).containsExactly(supernova);
+        assertThat(result.getData()).isSameAs(supernova);
+        verify(geminiService, never()).extractProductSearch(any(), any(), any());
+    }
 }
