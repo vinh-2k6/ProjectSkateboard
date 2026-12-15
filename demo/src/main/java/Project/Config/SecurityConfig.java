@@ -76,10 +76,7 @@ public class SecurityConfig {
                         "/api/v1/auth/reset-password",
                         "/api/v1/payment/vnpay/return",
                         "/api/v1/payment/vnpay/ipn",
-                        "/ws/**",
-                        "/swagger-ui/**",
-                "/swagger-ui.html",
-                "/v3/api-docs/**"
+                        "/ws/**"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET,
                         "/api/v1/products/**",
