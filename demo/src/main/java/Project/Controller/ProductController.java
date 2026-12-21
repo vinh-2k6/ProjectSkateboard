@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -30,6 +31,7 @@ import Project.Model.DTO.ProductWebSocketEvent;
 import Project.Service.MarketComparisonService;
 import Project.Service.ProductService;
 import Project.Service.RoleService;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -60,6 +62,13 @@ public class ProductController {
         return ApiResponse.created(productResponseDTO);
     }
 
+    public static final String PRODUCTS_V1_SUNSET = "Wed, 31 Mar 2027 23:59:59 GMT";
+
+    @Operation(
+            summary = "List products (v1 - Deprecated)",
+            description = "Deprecated in favor of GET /api/v2/products. Scheduled sunset: 2027-03-31.",
+            deprecated = true
+    )
     @GetMapping("/products")
     public ResponseEntity<ApiResponse<PageResponse<ProductResponseDTO>>> getProducts(
             @RequestParam(required = false) String brand,
@@ -91,7 +100,15 @@ public class ProductController {
                     this.productService.fetchProducts(pageable);
         }
 
-        return ApiResponse.success(PageResponse.from(productResponseDTOs));
+        ApiResponse<PageResponse<ProductResponseDTO>> body =
+                new ApiResponse<>(HttpStatus.OK, "Call API success.", PageResponse.from(productResponseDTOs), null);
+
+        return ResponseEntity.ok()
+                .header("X-API-Version", "v1")
+                .header("Deprecation", "true")
+                .header("Sunset", PRODUCTS_V1_SUNSET)
+                .header("Link", "</api/v2/products>; rel=\"successor-version\"")
+                .body(body);
     }
 
 

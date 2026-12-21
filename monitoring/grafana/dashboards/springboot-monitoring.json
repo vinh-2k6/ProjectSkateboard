@@ -101,10 +101,11 @@
       "id": 5,
       "targets": [
         { "expr": "histogram_quantile(0.50, sum(rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[5m])) by (le))", "legendFormat": "p50", "refId": "A" },
-        { "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[5m])) by (le))", "legendFormat": "p95", "refId": "B" },
-        { "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[5m])) by (le))", "legendFormat": "p99", "refId": "C" }
+        { "expr": "histogram_quantile(0.90, sum(rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[5m])) by (le))", "legendFormat": "p90", "refId": "B" },
+        { "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[5m])) by (le))", "legendFormat": "p95", "refId": "C" },
+        { "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[5m])) by (le))", "legendFormat": "p99", "refId": "D" }
       ],
-      "title": "API Latency Percentiles (p50 / p95 / p99)",
+      "title": "API Latency Percentiles (p50 / p90 / p95 / p99)",
       "type": "timeseries"
     },
     {
@@ -356,6 +357,101 @@
       ],
       "title": "CPU Usage by Container (%)",
       "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 56 },
+      "id": 102,
+      "panels": [],
+      "title": "Traffic, Concurrency & Alerts",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 57 },
+      "id": 18,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      },
+      "targets": [
+        { "expr": "sum(ALERTS{alertstate=\"firing\"}) or vector(0)", "instant": true, "refId": "A" }
+      ],
+      "title": "Firing Alerts",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 50 },
+              { "color": "red", "value": 150 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 18, "x": 6, "y": 57 },
+      "id": 19,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "vertical",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value_and_name",
+        "wideLayout": false
+      },
+      "targets": [
+        { "expr": "avg_over_time(tomcat_threads_busy_threads[5m])", "instant": true, "legendFormat": "Avg (5m)", "refId": "A" },
+        { "expr": "quantile_over_time(0.5, tomcat_threads_busy_threads[5m])", "instant": true, "legendFormat": "Median (5m)", "refId": "B" },
+        { "expr": "max_over_time(tomcat_threads_busy_threads[5m])", "instant": true, "legendFormat": "Max (5m)", "refId": "C" }
+      ],
+      "title": "Concurrent Busy Threads (Avg / Med / Max)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "Bps" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 61 },
+      "id": 20,
+      "targets": [
+        { "expr": "sum(rate(docker_container_network_bytes_received_bytes_total{container_name=~\".*skateboard.*\"}[2m]))", "legendFormat": "Total RX (Bytes/s)", "refId": "A" },
+        { "expr": "sum(rate(docker_container_network_bytes_sent_bytes_total{container_name=~\".*skateboard.*\"}[2m]))", "legendFormat": "Total TX (Bytes/s)", "refId": "B" }
+      ],
+      "title": "Network Bandwidth (RX / TX)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 61 },
+      "id": 21,
+      "targets": [
+        { "expr": "tomcat_threads_busy_threads", "legendFormat": "Tomcat Busy Threads", "refId": "A" },
+        { "expr": "tomcat_threads_current_threads", "legendFormat": "Tomcat Current Threads", "refId": "B" },
+        { "expr": "http_server_requests_active_seconds_active_count", "legendFormat": "Active HTTP Requests", "refId": "C" }
+      ],
+      "title": "Concurrent Requests & Tomcat Threads",
+      "type": "timeseries"
     }
   ],
   "refresh": "10s",
@@ -364,5 +460,5 @@
   "time": { "from": "now-30m", "to": "now" },
   "title": "ProjectSkateBoard Backend Monitoring",
   "uid": "project-skateboard-monitoring",
-  "version": 4
+  "version": 5
 }

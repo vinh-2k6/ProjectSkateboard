@@ -1,0 +1,57 @@
+groups:
+  - name: project-skateboard-alerts
+    interval: 15s
+    rules:
+      - alert: BackendDown
+        expr: up{job="project-skateboard-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend Spring Boot đang DOWN"
+          description: "Prometheus không scrape được /actuator/prometheus của backend trong hơn 1 phút."
+
+      - alert: ServiceProbeDown
+        expr: probe_success{job=~"blackbox-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.service }} đang DOWN"
+          description: "Blackbox Exporter probe thất bại cho {{ $labels.instance }} trong hơn 1 phút."
+
+      - alert: High5xxErrorRate
+        expr: (sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) or vector(0)) / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 0.0001) * 100 > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tỷ lệ lỗi HTTP 5xx vượt 5%"
+          description: "Tỷ lệ 5xx hiện tại là {{ printf \"%.2f\" $value }}% trong 5 phút gần nhất."
+
+      - alert: HighApiP95Latency
+        expr: histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{uri!~"/actuator.*"}[5m])) by (le)) > 0.5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Độ trễ API p95 vượt 500ms"
+          description: "API p95 latency hiện tại là {{ printf \"%.3f\" $value }}s (> 0.5s) trong 3 phút liên tiếp."
+
+      - alert: HighContainerCpu
+        expr: rate(docker_container_cpu_usage_seconds_total{container_name=~".*skateboard.*"}[2m]) / 1e9 * 100 > 85
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.container_name }} CPU vượt 85%"
+          description: "Mức sử dụng CPU là {{ printf \"%.1f\" $value }}% trong hơn 3 phút."
+
+      - alert: HighJvmHeapUsage
+        expr: sum(jvm_memory_used_bytes{area="heap"}) / clamp_min(sum(jvm_memory_max_bytes{area="heap"}), 1) * 100 > 85
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "JVM Heap backend vượt 85%"
+          description: "Heap đang dùng {{ printf \"%.1f\" $value }}% dung lượng tối đa."

@@ -127,13 +127,19 @@ class ProductControllerTest {
 
     @Test
     void getProducts_shouldFetchAllProducts() throws Exception {
-        Page<ProductResponseDTO> page = new PageImpl<>(List.of());
+        Page<ProductResponseDTO> page = new PageImpl<>(List.of(createProductResponseDTO()));
         when(productService.fetchProducts(any(Pageable.class))).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/products")
                         .param("page", "0")
                         .param("size", "6"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-API-Version", "v1"))
+                .andExpect(header().string("Deprecation", "true"))
+                .andExpect(header().string("Sunset", ProductController.PRODUCTS_V1_SUNSET))
+                .andExpect(header().string("Link", "</api/v2/products>; rel=\"successor-version\""))
+                .andExpect(jsonPath("$.data.content[0].price").value(2500000))
+                .andExpect(jsonPath("$.data.content[0].quantity").value(10));
 
         verify(productService).fetchProducts(any(Pageable.class));
         verify(productService, never()).fetchProductWithBrand(anyString(), any(Pageable.class));
