@@ -2,6 +2,8 @@ FROM maven:3.9-eclipse-temurin-25
 
 WORKDIR /app
 
+RUN curl -fsSL -L https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.26.0/opentelemetry-javaagent.jar -o /opt/opentelemetry-javaagent.jar
+
 EXPOSE 8091
 
-CMD ["sh", "-c", "chmod +x mvnw && ./mvnw spring-boot:run"]
+CMD ["sh", "-c", "chmod +x mvnw && ./mvnw spring-boot:run -Dspring-boot.run.jvmArguments=\"-javaagent:/opt/opentelemetry-javaagent.jar\""]

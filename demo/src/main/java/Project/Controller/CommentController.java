@@ -47,7 +47,8 @@ public class CommentController {
 	}
 
 	@PutMapping("/products/{productId}/comments/{id}")
-	public ResponseEntity<ApiResponse<CommentResponseDTO>> updateCommentById(@PathVariable int id,
+	public ResponseEntity<ApiResponse<CommentResponseDTO>> updateCommentById(@PathVariable Integer productId,
+			@PathVariable int id,
 			@Valid @RequestBody Comment inputComment) {
 		CommentResponseDTO comment = this.commentService.updateCommentById(id, inputComment);
 		return ApiResponse.success(comment);

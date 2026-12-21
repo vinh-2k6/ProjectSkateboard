@@ -76,7 +76,13 @@ public class SecurityConfig {
                         "/api/v1/auth/reset-password",
                         "/api/v1/payment/vnpay/return",
                         "/api/v1/payment/vnpay/ipn",
-                        "/ws/**"
+                        "/ws/**",
+                        "/swagger-ui/**",
+                        "/swagger-ui.html",
+                        "/v3/api-docs/**",
+                        "/actuator/health",
+                        "/actuator/health/**",
+                        "/actuator/prometheus"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET,
                         "/api/v1/products/**",
@@ -125,6 +131,7 @@ public class SecurityConfig {
                 ).hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/users").hasRole("ADMIN")
                 .requestMatchers("/api/v1/roles/**").hasRole("ADMIN")
+                .requestMatchers("/actuator/**").hasRole("ADMIN")
 
                 .anyRequest().authenticated()
         );

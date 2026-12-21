@@ -1,0 +1,70 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'project-skateboard-backend'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['backend:8090']
+        labels:
+          environment: 'prod'
+
+  - job_name: 'blackbox-http'
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets: ['http://backend:8090/actuator/health']
+        labels:
+          service: 'backend'
+      - targets: ['http://frontend:80']
+        labels:
+          service: 'frontend'
+      - targets: ['http://prometheus:9090/-/healthy']
+        labels:
+          service: 'prometheus'
+      - targets: ['http://grafana:3000/api/health']
+        labels:
+          service: 'grafana'
+      - targets: ['http://jaeger:16686/']
+        labels:
+          service: 'jaeger'
+      - targets: ['http://loki:3100/ready']
+        labels:
+          service: 'loki'
+      - targets: ['http://dozzle:8080/']
+        labels:
+          service: 'dozzle'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  - job_name: 'blackbox-tcp'
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    static_configs:
+      - targets: ['redis:6379']
+        labels:
+          service: 'redis'
+      - targets: ['db:3306']
+        labels:
+          service: 'mysql'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  - job_name: 'docker-stats-exporter'
+    static_configs:
+      - targets: ['docker-stats-exporter:9273']
+        labels:
+          environment: 'prod'

@@ -286,7 +286,7 @@ jobs:
           script: |
             mkdir -p "${{ secrets.VPS_APP_DIR || '/opt/project-skateboard' }}"
 
-      - name: Copy docker-compose.prod.yml to VPS
+      - name: Copy docker-compose.prod.yml and monitoring configs to VPS
         if: steps.check-secrets.outputs.ready == 'true'
         uses: appleboy/scp-action@v0.1.7
         with:
@@ -294,7 +294,7 @@ jobs:
           port: ${{ secrets.VPS_PORT || 22 }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "docker-compose.prod.yml"
+          source: "docker-compose.prod.yml,monitoring"
           target: "${{ secrets.VPS_APP_DIR || '/opt/project-skateboard' }}"
 
       - name: Pull images and restart services on VPS

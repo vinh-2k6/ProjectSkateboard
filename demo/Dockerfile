@@ -22,6 +22,9 @@ RUN chmod +x mvnw && ./mvnw -DskipTests package
 # Dùng JRE 25 để chạy ứng dụng, không cần môi trường JDK đầy đủ.
 FROM eclipse-temurin:25-jre
 
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL -L https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.26.0/opentelemetry-javaagent.jar -o /app/opentelemetry-javaagent.jar
+
 # Đặt thư mục làm việc của stage 2 là /app.
 WORKDIR /app
 
@@ -34,4 +37,4 @@ COPY --from=build /app/target/demo-0.0.1-SNAPSHOT.jar app.jar
 EXPOSE 8090
 
 # Lệnh khởi chạy ứng dụng khi container bắt đầu chạy.
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-javaagent:/app/opentelemetry-javaagent.jar", "-jar", "app.jar"]
