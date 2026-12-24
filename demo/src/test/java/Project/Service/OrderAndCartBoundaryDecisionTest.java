@@ -177,9 +177,9 @@ class OrderAndCartBoundaryDecisionTest {
 
     @ParameterizedTest(name = "BVA expiresAt offset={0}s relative to cutoff -> expectedExpired={1}")
     @CsvSource({
-        "-1, true",   // quá hạn 1 giây -> hủy & hoàn kho
-        "0,  true",   // đúng biên 15 phút (expiresAt == cutoff) -> hủy & hoàn kho
-        "1,  false"   // còn 1 giây (expiresAt > cutoff) -> chưa hủy
+        "-1, true",   
+        "0,  true",   
+        "1,  false"   
     })
     @DisplayName("BVA: Kiểm tra biên hết hạn đơn VNPay (cutoff -1s, 0s, +1s)")
     void expirePendingVNPayOrder_timeBoundary(long offsetSeconds, boolean expectedExpired) {
